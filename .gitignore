@@ -1,0 +1,14 @@
+*
+!.gitignore
+!README.md
+!pyproject.toml
+!poetry.lock
+!app/
+!app/**
+!tests/
+!tests/**
+!docs/
+!docs/**
+!data/
+!data/**
+data/logs/
