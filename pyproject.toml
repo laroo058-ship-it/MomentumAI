@@ -7,7 +7,7 @@ readme = "README.md"
 packages = [{ include = "app" }]
 
 [tool.poetry.dependencies]
-python = ">=3.12"
+python = ">=3.12,<4.0"
 pandas = "^3.0.3"
 numpy = "^2.5.1"
 sqlalchemy = "^2.0.51"
@@ -21,6 +21,9 @@ yfinance = "^1.5.1"
 python-dotenv = "^1.2.2"
 pydantic-settings = "^2.14.2"
 
+[tool.poetry.scripts]
+momentumai = "app.main:main"
+
 [build-system]
 requires = ["poetry-core>=1.5.0"]
 build-backend = "poetry.core.masonry.api"
@@ -31,3 +34,17 @@ dev = [
     "ruff (>=0.15.22,<0.16.0)",
     "black (>=26.5.1,<27.0.0)"
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

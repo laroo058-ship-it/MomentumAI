@@ -1087,7 +1087,10 @@ files = [
 ]
 
 [package.dependencies]
-numpy = {version = ">=1.26.0", markers = "python_version < \"3.14\""}
+numpy = [
+    {version = ">=1.26.0", markers = "python_version < \"3.14\""},
+    {version = ">=2.3.3", markers = "python_version >= \"3.14\""},
+]
 python-dateutil = ">=2.8.2"
 tzdata = {version = "*", markers = "sys_platform == \"win32\" or sys_platform == \"emscripten\""}
 
@@ -2506,5 +2509,5 @@ repair = ["scipy (>=1.6.3)"]
 
 [metadata]
 lock-version = "2.1"
-python-versions = ">=3.12,<3.14"
-content-hash = "9a68417bb7ee90027869378d7be2514841edbec5438e221e14c2e01b95ad525e"
+python-versions = ">=3.12,<4.0"
+content-hash = "e765633b9bf0533c3f47a42796b67d1bfb337e956b02e4148379f8c68b3930f2"
