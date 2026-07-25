@@ -3,7 +3,18 @@ from functools import lru_cache
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.risk.settings import RiskSettings
+
+class RegimeSettings(BaseModel):
+    """Every threshold `MarketRegimeEngine` uses, overridable via env vars.
+
+    Env vars use the `MOMENTUMAI_REGIME__` prefix, e.g.
+    `MOMENTUMAI_REGIME__TREND_THRESHOLD=0.03`. Mirrors `ScannerSettings`:
+    `MarketRegimeEngine`'s constructor keeps its own matching defaults so it stays
+    directly usable/testable standalone, but `momentumai classify` resolves from here.
+    """
+
+    trend_threshold: float = 0.02
+    volatility_threshold: float = 0.02
 
 
 class ScannerSettings(BaseModel):
@@ -129,6 +140,24 @@ class DecisionSettings(BaseModel):
     high_volatility_atr_ratio: float = 0.05
 
 
+class RiskSettings(BaseModel):
+    """Every cap `PositionSizer` applies on top of the risk-based share count --
+    both `None` (uncapped) by default, so the worked examples (e.g. the
+    $25,000-account/1%-risk 833-share example in the roadmap) come out unmodified
+    unless a cap is configured.
+
+    Env vars use the `MOMENTUMAI_RISK__` prefix. Defined here, not in `app/risk/`,
+    so every settings namespace has one single source of truth (see `ScannerSettings`,
+    `ConfidenceSettings`, `DecisionSettings` above) -- `app/risk/settings.py` re-exports
+    this class rather than redefining it, so `app.risk` still never has to import
+    `app.config` itself (`PositionSizer` resolves a `RiskSettings` passed in by the
+    caller, never `get_settings()` directly).
+    """
+
+    max_shares: int | None = None
+    max_position_value: float | None = None
+
+
 class Settings(BaseSettings):
     """Application configuration, sourced from environment variables and `.env`."""
 
@@ -145,6 +174,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_dir: str = "data/logs"
     database_url: str = "sqlite:///./data/app.db"
+    regime: RegimeSettings = Field(default_factory=RegimeSettings)
     scanner: ScannerSettings = Field(default_factory=ScannerSettings)
     confidence: ConfidenceSettings = Field(default_factory=ConfidenceSettings)
     decision: DecisionSettings = Field(default_factory=DecisionSettings)

@@ -35,6 +35,7 @@ class Database:
 
     @property
     def engine(self) -> Engine:
+        """The connected SQLAlchemy `Engine`; raises `DatabaseError` if not connected."""
         if self._engine is None:
             raise DatabaseError("Database is not connected; call connect() first.")
         return self._engine

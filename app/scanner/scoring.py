@@ -54,6 +54,7 @@ class ScoringEngine(Stage[ScanCandidate, ScanCandidate]):
         self._pattern_weight_cap = pattern_weight_cap
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Score every candidate and sort the result, highest score first."""
         scored = [
             candidate.model_copy(update={"score": self._compute_score(candidate)})
             for candidate in candidates

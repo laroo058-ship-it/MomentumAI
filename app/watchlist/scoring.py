@@ -24,6 +24,7 @@ class WatchlistScorer:
     def score(
         self, quote: StockQuote, indicators: WatchlistIndicators
     ) -> tuple[float, list[ScoreReason]]:
+        """Score `quote`/`indicators`, returning the total and every `ScoreReason` awarded."""
         reasons: list[ScoreReason] = []
 
         if indicators.ema9 is not None and quote.price > indicators.ema9:

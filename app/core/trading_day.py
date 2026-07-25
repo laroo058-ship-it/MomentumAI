@@ -28,6 +28,7 @@ class TradingDayEngine:
     """
 
     def get_session(self, now: datetime | None = None) -> MarketSession:
+        """Resolve `now` (defaults to the wall clock) to a `MarketSession`."""
         moment = now if now is not None else datetime.now(EASTERN)
         if moment.tzinfo is not None:
             moment = moment.astimezone(EASTERN)

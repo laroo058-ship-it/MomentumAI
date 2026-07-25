@@ -31,6 +31,7 @@ class TradePlannerStage(Stage[ScanCandidate, Trade]):
         self._min_score = min_score
 
     def apply(self, candidates: list[ScanCandidate]) -> list[Trade]:
+        """Plan a `Trade` for each priced, sufficiently-scored candidate; drop the rest."""
         trades = []
         for candidate in candidates:
             trade = self._plan(candidate)

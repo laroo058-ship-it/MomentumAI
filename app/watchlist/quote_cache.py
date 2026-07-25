@@ -74,10 +74,12 @@ class QuoteCache:
             return {symbol: entry[0] for symbol, entry in self._cache.items()}
 
     def invalidate(self, symbol: str) -> None:
+        """Evict `symbol`'s cached quote, if any, forcing the next `get_quote()` to fetch."""
         with self._lock:
             self._cache.pop(symbol, None)
 
     def clear(self) -> None:
+        """Evict every cached quote."""
         with self._lock:
             self._cache.clear()
 

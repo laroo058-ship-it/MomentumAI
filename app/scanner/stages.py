@@ -32,6 +32,7 @@ class MarketDataStage(Stage[str, ScanCandidate]):
         self._intraday_interval = intraday_interval
 
     def apply(self, symbols: list[str]) -> list[ScanCandidate]:
+        """Fetch daily + intraday data for each symbol and seed a `ScanCandidate`."""
         results = []
         for symbol in symbols:
             bars = self._market_data.get_price_history(
@@ -60,6 +61,7 @@ class UniverseBuilderStage(Stage[ScanCandidate, ScanCandidate]):
         self._min_bars = min_bars
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Drop candidates with fewer than `min_bars` of price history."""
         return [candidate for candidate in candidates if len(candidate.bars) >= self._min_bars]
 
 
@@ -73,6 +75,7 @@ class PriceFilter(Stage[ScanCandidate, ScanCandidate]):
         self._max_price = max_price
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Keep candidates whose latest close is within the configured price band."""
         results = []
         for candidate in candidates:
             price = candidate.bars[-1].close
@@ -93,6 +96,7 @@ class GapFilter(Stage[ScanCandidate, ScanCandidate]):
         self._min_gap_pct = min_gap_pct
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Keep candidates whose overnight gap meets `min_gap_pct`."""
         results = []
         for candidate in candidates:
             if len(candidate.bars) < 2:
@@ -118,6 +122,7 @@ class RVOLFilter(Stage[ScanCandidate, ScanCandidate]):
         self._lookback_days = lookback_days
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Keep candidates whose relative volume meets `min_rvol`."""
         results = []
         for candidate in candidates:
             rvol = compute_rvol(candidate.bars, lookback_days=self._lookback_days)
@@ -145,6 +150,7 @@ class FloatFilter(Stage[ScanCandidate, ScanCandidate]):
         self._max_float = max_float
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Attach float data to each candidate, excluding those over `max_float` if set."""
         results = []
         unimplemented = False
         for candidate in candidates:
@@ -186,6 +192,7 @@ class MarketCapFilter(Stage[ScanCandidate, ScanCandidate]):
         self._max_market_cap = max_market_cap
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Attach market cap to each candidate, excluding those over `max_market_cap` if set."""
         results = []
         for candidate in candidates:
             if candidate.price is None or candidate.shares_outstanding is None:
@@ -226,6 +233,7 @@ class NewsFilter(Stage[ScanCandidate, ScanCandidate]):
         self._headline_limit = headline_limit
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Tag each candidate with a catalyst from its most recent headline, if any."""
         results = []
         unimplemented = False
         for candidate in candidates:

@@ -31,6 +31,7 @@ class PatternEngine(Stage[ScanCandidate, ScanCandidate]):
         self._max_flag_range_pct = max_flag_range_pct
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Tag each candidate with whatever chart patterns `candidate.bars` matches."""
         return [
             candidate.model_copy(update={"patterns": self._detect(candidate.bars)})
             for candidate in candidates

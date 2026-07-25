@@ -42,6 +42,7 @@ class ConfidenceEngine:
         *,
         now: datetime | None = None,
     ) -> ConfidenceResult:
+        """Score one symbol into a `ConfidenceResult`, explaining every point awarded."""
         reasons = build_reasons(market, indicators, scan_result, strategy, self._weights)
         warnings = build_warnings(market, strategy, self._weights)
 

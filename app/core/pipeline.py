@@ -33,6 +33,7 @@ class Pipeline:
         self._stages = stages
 
     def run(self, initial: list[Any]) -> list[Any]:
+        """Thread `initial` through every stage in order, stopping early if one empties the list."""
         items = initial
         for stage in self._stages:
             items = stage.apply(items)

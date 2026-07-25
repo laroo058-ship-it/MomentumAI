@@ -25,6 +25,7 @@ class PositionSizer:
         self._settings = settings if settings is not None else RiskSettings()
 
     def size(self, request: PositionSizeRequest) -> PositionSize:
+        """Suggest a capped, risk-based share count for `request`."""
         risk_per_share = request.entry_price - request.stop_price
         if risk_per_share <= 0:
             return PositionSize(

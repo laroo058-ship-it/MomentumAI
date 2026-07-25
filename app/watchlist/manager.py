@@ -57,15 +57,18 @@ class WatchlistManager:
         self._symbols: set[str] = set()
 
     def add_symbol(self, symbol: str) -> None:
+        """Add `symbol` to the tracked set (case-insensitive, no-op if already present)."""
         self._symbols.add(symbol.upper())
         logger.debug("Added {} to watchlist", symbol.upper())
 
     def remove_symbol(self, symbol: str) -> None:
+        """Remove `symbol` from the tracked set (no-op if not present)."""
         self._symbols.discard(symbol.upper())
         logger.debug("Removed {} from watchlist", symbol.upper())
 
     @property
     def symbols(self) -> list[str]:
+        """Every tracked symbol, alphabetically sorted."""
         return sorted(self._symbols)
 
     def refresh(self, *, now: datetime | None = None) -> list[WatchlistEntry]:

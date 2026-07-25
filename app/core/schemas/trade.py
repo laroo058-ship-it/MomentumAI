@@ -5,6 +5,8 @@ from pydantic import BaseModel, ConfigDict
 
 
 class TradeSide(StrEnum):
+    """Which side of the market a `Trade` idea is on."""
+
     BUY = "buy"
     SELL = "sell"
 

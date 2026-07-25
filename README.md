@@ -110,6 +110,110 @@ engines used by the live pipeline remain `app/regime/engine.py`
 (`MarketRegimeEngine`), `app/scanner/scoring.py` (`ScoringEngine`), and
 `app/scanner/pattern_engine.py` (`PatternEngine`).
 
+## Architecture
+
+Dependency direction is meant to flow strictly downward: `app.config` is the
+innermost layer (zero dependencies on any other `app.*` package — every
+domain package reads settings from it, never the reverse), `app.core` sits
+just above it (cross-cutting: schemas, logger, Pipeline Engine, Trading Day
+Engine), and every domain package builds on those two without depending on
+its siblings unless the dependency is genuinely intentional (e.g.
+`DecisionEngine` consuming a `ConfidenceResult`). `app.main`/`app.pipeline`
+are composition roots — they're allowed to depend on nearly everything,
+since wiring it all together is their entire job; nothing depends on them.
+
+```mermaid
+graph TD
+    config["app.config"]
+    core["app.core"]
+    database["app.database"]
+    providers["app.providers"]
+    regime["app.regime"]
+    strategy["app.strategy"]
+    planner["app.planner"]
+    risk["app.risk"]
+    scanner["app.scanner"]
+    indicators["app.indicators"]
+    watchlist["app.watchlist"]
+    confidence["app.confidence"]
+    decision["app.decision"]
+    journal["app.journal"]
+    analytics["app.analytics (placeholder)"]
+    pipeline["app.pipeline"]
+    main["app.main (CLI)"]
+
+    core --> config
+    database --> core
+    providers --> core
+    regime --> core
+    strategy --> core
+    planner --> core
+    risk --> config
+
+    scanner --> core
+    scanner --> providers
+    scanner --> config
+
+    indicators --> core
+    indicators --> providers
+    watchlist --> core
+    watchlist --> providers
+    watchlist --> strategy
+    watchlist --> config
+    indicators -.->|"reuses EMA/ATR,\nnot duplicated"| scanner
+    watchlist -.->|"reuses IndicatorEngine,\nnot duplicated"| scanner
+
+    confidence --> core
+    confidence --> config
+    decision --> confidence
+    decision --> core
+    decision --> config
+    journal --> decision
+    journal --> confidence
+    journal --> core
+
+    pipeline --> scanner
+    pipeline --> planner
+    pipeline --> providers
+    pipeline --> core
+    pipeline --> config
+    main --> scanner
+    main --> watchlist
+    main --> indicators
+    main --> confidence
+    main --> decision
+    main --> risk
+    main --> journal
+    main --> regime
+    main --> database
+    main --> providers
+    main --> strategy
+    main --> config
+    main --> core
+
+    classDef root fill:#4a5568,color:#fff,stroke:#333;
+    classDef leaf fill:#2f855a,color:#fff,stroke:#333;
+    classDef placeholder fill:#718096,color:#fff,stroke:#333,stroke-dasharray: 4 2;
+    class main,pipeline root;
+    class config,core leaf;
+    class analytics placeholder;
+```
+
+Solid arrows are real `import` edges (source depends on target); dashed
+arrows are the one deliberate wart in the graph, flagged rather than hidden:
+`app.indicators` and `app.watchlist` both reach *sideways* into
+`app.scanner` to reuse `app.scanner.indicators.IndicatorEngine`
+(EMA9/EMA20/ATR) instead of duplicating it. It's a real, if unusual,
+same-level dependency — documented back in Sprint 3 (see *Indicators*
+below) and explicitly called out as something Sprint 6 (Pattern Recognition)
+might resolve by relocating scanner internals into shared packages, not an
+oversight. Every other edge in the graph points strictly downward, and
+there are no cycles (verified by walking the actual `import`/`from ... import`
+statements in every `app/**/*.py` file, not inferred from the docs).
+`app.analytics`/`app.patterns`/`app.dashboard`/`app.paper` are reserved,
+placeholder packages (docstring-only files, no imports either way) —
+they render with no edges because there's no code in them yet.
+
 ## Setup
 
 ```bash

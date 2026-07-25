@@ -25,4 +25,5 @@ class MomentumWindowStrategy(Strategy):
     _ALLOWED_SESSIONS = frozenset({MarketSession.OPENING_DRIVE, MarketSession.MOMENTUM_WINDOW})
 
     def can_trade(self, session: MarketSession) -> bool:
+        """True only during the Opening Drive and Momentum Window sessions."""
         return session in self._ALLOWED_SESSIONS

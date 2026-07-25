@@ -10,6 +10,7 @@ class YahooMarketDataProvider(MarketDataProvider):
     def get_price_history(
         self, symbol: str, *, period: str = "6mo", interval: str = "1d"
     ) -> list[PriceBar]:
+        """Return historical daily OHLCV bars for `symbol`, oldest first."""
         history = yf.Ticker(symbol).history(period=period, interval=interval)
         return [
             PriceBar(
@@ -26,6 +27,7 @@ class YahooMarketDataProvider(MarketDataProvider):
     def get_intraday_bars(
         self, symbol: str, *, interval: str = "1m", include_premarket: bool = True
     ) -> list[IntradayBar]:
+        """Return today's intraday OHLCV bars for `symbol`, oldest first."""
         history = yf.Ticker(symbol).history(
             period="1d", interval=interval, prepost=include_premarket
         )

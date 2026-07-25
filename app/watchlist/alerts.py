@@ -33,9 +33,11 @@ class ScoreThresholdRule(AlertRule):
         self._threshold = threshold
 
     def evaluate(self, entry: WatchlistEntry) -> bool:
+        """True if `entry.score` is at or above `threshold`."""
         return entry.score >= self._threshold
 
     def message(self, entry: WatchlistEntry) -> str:
+        """Describe the firing threshold crossing."""
         return f"{entry.symbol} score {entry.score:.1f} >= {self._threshold:.1f}"
 
 
@@ -45,12 +47,14 @@ class BullishAlignmentRule(AlertRule):
     name = "bullish_alignment"
 
     def evaluate(self, entry: WatchlistEntry) -> bool:
+        """True if price is above EMA9, which is above EMA20."""
         ema9, ema20 = entry.indicators.ema9, entry.indicators.ema20
         if ema9 is None or ema20 is None:
             return False
         return entry.quote.price > ema9 > ema20
 
     def message(self, entry: WatchlistEntry) -> str:
+        """Describe the bullish alignment."""
         return f"{entry.symbol} price is above both EMA9 and EMA20 (bullish alignment)"
 
 
@@ -60,9 +64,11 @@ class TradableWindowRule(AlertRule):
     name = "tradable_window"
 
     def evaluate(self, entry: WatchlistEntry) -> bool:
+        """True if `entry.can_trade` is `True`."""
         return entry.can_trade is True
 
     def message(self, entry: WatchlistEntry) -> str:
+        """Describe the tradable window."""
         return f"{entry.symbol} is now inside a tradable session window"
 
 
@@ -75,6 +81,7 @@ class AlertEngine:
     def evaluate(
         self, entries: list[WatchlistEntry], *, now: datetime | None = None
     ) -> list[Alert]:
+        """Run every configured rule against every entry, returning all fired `Alert`s."""
         timestamp = now or datetime.now(UTC)
         alerts = []
         for entry in entries:

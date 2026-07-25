@@ -154,6 +154,47 @@ this records *decisions made*, not outcomes; there's no realized P&L to
 aggregate until Paper Trading/Backtester exist. See *Trade Journal* in the
 README for the full method rundown.
 
+## Housekeeping (pre-Sprint 5)
+
+A full pass over `app/` before Sprint 5 started, checking the codebase
+against its own stated conventions rather than adding features:
+
+- **Dead code removed** -- `ConfigurationError`/`RegimeEngineError`
+  (`app/core/exceptions.py`) were defined but never raised, caught, or
+  imported anywhere; deleted. Every placeholder package (`app/engine/*.py`,
+  `app/patterns/`, `app/analytics/`, `app/watchlist/favorites.py`) was
+  checked and confirmed to be exactly what the docs already say it is --
+  reserved, docstring-only files, not neglected code -- so none of those
+  were touched.
+- **Docstrings/type hints** -- an AST audit of every public class/function
+  in `app/` found 43 methods (mostly `Stage.apply()`/`AlertRule.evaluate()`
+  overrides whose behavior wasn't obvious from the base class alone) with
+  no docstring; all 43 got one. Type hints were already complete everywhere
+  -- zero gaps found.
+- **Configuration centralized** -- two gaps found and fixed. `RiskSettings`
+  was defined in `app/risk/settings.py` instead of `app/config/settings.py`
+  (the single source of truth every other settings namespace follows),
+  which also made `app.config` depend on `app.risk` -- backwards, since
+  config is meant to be the innermost layer. Moved the class into
+  `app/config/settings.py`; `app/risk/settings.py` now just re-exports it,
+  so `app.risk` still never imports `app.config` directly (avoiding the
+  circular-import trap that caused this shortcut in the first place -- see
+  *Position Sizing Engine* above). Separately, `MarketRegimeEngine`'s
+  `trend_threshold`/`volatility_threshold` (Sprint 1) were hardcoded
+  constructor defaults with no settings wiring at all -- added
+  `RegimeSettings` and wired `momentumai classify` to resolve from it.
+- **Dependency direction confirmed** -- verified by parsing every
+  `import`/`from ... import` in every `app/**/*.py` file (not inferred from
+  the docs), not just spot-checked. One real violation found and fixed (the
+  `RiskSettings` issue above); no cycles anywhere. One pre-existing,
+  intentional layering wart remains and is called out rather than hidden:
+  `app.indicators`/`app.watchlist` both reach sideways into
+  `app.scanner.indicators.IndicatorEngine` to reuse EMA9/EMA20/ATR instead
+  of duplicating it (documented since Sprint 3) -- Sprint 6 (Pattern
+  Recognition) is the natural point to revisit it.
+- **Dependency graph** -- added to the README (*Architecture* section) as a
+  Mermaid diagram, generated from the same parsed edge list, not hand-drawn.
+
 ---
 
 ## Sprint 1 — Foundation ✅

@@ -15,9 +15,11 @@ class WatchlistHistory:
         self._history: dict[str, list[WatchlistEntry]] = defaultdict(list)
 
     def record(self, entry: WatchlistEntry) -> None:
+        """Append `entry` to its symbol's history."""
         self._history[entry.symbol.upper()].append(entry)
 
     def record_all(self, entries: list[WatchlistEntry]) -> None:
+        """Record every entry in `entries`."""
         for entry in entries:
             self.record(entry)
 
@@ -31,4 +33,5 @@ class WatchlistHistory:
         return entries[-1] if entries else None
 
     def clear(self) -> None:
+        """Discard every recorded entry for every symbol."""
         self._history.clear()

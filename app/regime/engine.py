@@ -8,6 +8,9 @@ class MarketRegimeEngine:
 
     This is deliberately self-contained: it takes a price series in and returns a
     classification out, with no data ingestion or broker connectivity of any kind.
+    Constructor defaults mirror `RegimeSettings` (`app/config/settings.py`) so this stays
+    directly usable/testable standalone -- `momentumai classify` resolves the actual
+    thresholds from `get_settings().regime`, not these literals.
     """
 
     def __init__(
@@ -17,6 +20,7 @@ class MarketRegimeEngine:
         self._volatility_threshold = volatility_threshold
 
     def classify(self, data: RegimeInput) -> RegimeResult:
+        """Classify `data.prices` into a `RegimeResult` (regime, confidence, metrics)."""
         returns = self._daily_returns(data.prices)
         total_return = (data.prices[-1] - data.prices[0]) / data.prices[0]
         volatility = statistics.pstdev(returns) if len(returns) > 1 else 0.0

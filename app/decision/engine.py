@@ -45,6 +45,7 @@ class DecisionEngine:
         *,
         now: datetime | None = None,
     ) -> DecisionRecord:
+        """Compose one candidate's already-computed results into a final `DecisionRecord`."""
         market_regime = self._classify_regime(scan_result, indicators)
         reasons = [reason.label for reason in confidence.reasons]
         warnings = list(confidence.warnings)

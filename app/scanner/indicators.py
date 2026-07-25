@@ -19,6 +19,7 @@ class IndicatorEngine(Stage[ScanCandidate, ScanCandidate]):
         self._atr_period = atr_period
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
+        """Attach EMA9/EMA20/ATR to each candidate, computed from `candidate.bars`."""
         return [
             candidate.model_copy(
                 update={

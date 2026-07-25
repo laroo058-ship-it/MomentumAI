@@ -59,7 +59,12 @@ def classify(
     """Classify the market regime for a comma-separated price series."""
     price_values = [float(p.strip()) for p in prices.split(",")]
     regime_input = RegimeInput(symbol=symbol, prices=price_values)
-    result = MarketRegimeEngine().classify(regime_input)
+    regime_settings = get_settings().regime
+    engine = MarketRegimeEngine(
+        trend_threshold=regime_settings.trend_threshold,
+        volatility_threshold=regime_settings.volatility_threshold,
+    )
+    result = engine.classify(regime_input)
 
     logger.info("Classified {} as {}", symbol, result.regime.value)
     typer.echo(f"{symbol}: {result.regime.value} (confidence={result.confidence:.2f})")

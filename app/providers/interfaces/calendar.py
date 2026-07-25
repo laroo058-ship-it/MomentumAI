@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict
 
 
 class CalendarEventType(StrEnum):
+    """The kinds of scheduled events a `CalendarProvider` can report."""
+
     EARNINGS = "earnings"
     DIVIDEND = "dividend"
     ECONOMIC = "economic"
