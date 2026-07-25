@@ -7,6 +7,7 @@ from app.core.schemas.market_data import MarketSnapshot, StockQuote
 from app.core.schemas.scanner import ScanResult
 from app.core.schemas.session import MarketSession
 from app.core.schemas.stock import Stock
+from app.core.schemas.strategy import StrategyMatch
 from app.core.schemas.trade import Trade, TradeSide
 
 
@@ -88,3 +89,31 @@ def test_market_snapshot_holds_quotes() -> None:
     )
     assert snapshot.quotes[0].symbol == "AAPL"
     assert snapshot.session is MarketSession.MOMENTUM_WINDOW
+
+
+def test_stock_quote_defaults_previous_close_to_none() -> None:
+    quote = StockQuote(
+        symbol="AAPL", price=150.25, volume=1_000_000, timestamp=datetime(2026, 7, 23, 9, 30)
+    )
+    assert quote.previous_close is None
+
+
+def test_strategy_match_defaults_win_rate_to_none() -> None:
+    match = StrategyMatch(
+        symbol="AAPL",
+        strategy_name="MomentumWindowStrategy",
+        matched=True,
+        timestamp=datetime(2026, 7, 23, 9, 30),
+    )
+    assert match.win_rate is None
+
+
+def test_strategy_match_is_immutable() -> None:
+    match = StrategyMatch(
+        symbol="AAPL",
+        strategy_name="MomentumWindowStrategy",
+        matched=False,
+        timestamp=datetime(2026, 7, 23, 9, 30),
+    )
+    with pytest.raises(ValidationError):
+        match.matched = True  # type: ignore[misc]

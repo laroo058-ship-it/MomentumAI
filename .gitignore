@@ -1,5 +1,8 @@
 *
 !.gitignore
+!.pre-commit-config.yaml
+!.github/
+!.github/**
 !README.md
 !pyproject.toml
 !poetry.lock
@@ -13,6 +16,7 @@
 !data/**
 data/logs/
 data/*.db
+data/*.jsonl
 
 **/__pycache__/
 *.py[cod]

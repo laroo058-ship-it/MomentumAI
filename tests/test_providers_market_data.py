@@ -1,7 +1,9 @@
 import pandas as pd
 
-import app.providers.market_data as market_data_module
-from app.providers.market_data import PriceBar, YFinanceMarketDataProvider, closing_prices
+import app.providers.implementations.yahoo as yahoo_module
+from app.core.schemas.market_data import PriceBar
+from app.providers.implementations.yahoo import YahooMarketDataProvider
+from app.providers.interfaces.market_data import closing_prices
 
 
 class _FakeTicker:
@@ -23,9 +25,9 @@ class _FakeTicker:
 
 
 def test_get_price_history_maps_yfinance_rows(monkeypatch) -> None:
-    monkeypatch.setattr(market_data_module.yf, "Ticker", _FakeTicker)
+    monkeypatch.setattr(yahoo_module.yf, "Ticker", _FakeTicker)
 
-    provider = YFinanceMarketDataProvider()
+    provider = YahooMarketDataProvider()
     bars = provider.get_price_history("AAPL", period="5d", interval="1d")
 
     assert len(bars) == 3

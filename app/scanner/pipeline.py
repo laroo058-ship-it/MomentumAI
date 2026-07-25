@@ -1,8 +1,11 @@
 from app.config.settings import ScannerSettings, get_settings
 from app.core.pipeline import Stage
-from app.providers.float_data import FloatDataProvider, NullFloatDataProvider
-from app.providers.market_data import MarketDataProvider, YFinanceMarketDataProvider
-from app.providers.news import NewsProvider, NullNewsProvider
+from app.providers.implementations.null_float_data import NullFloatDataProvider
+from app.providers.implementations.null_news import NullNewsProvider
+from app.providers.implementations.yahoo import YahooMarketDataProvider
+from app.providers.interfaces.float_data import FloatDataProvider
+from app.providers.interfaces.market_data import MarketDataProvider
+from app.providers.interfaces.news import NewsProvider
 from app.scanner.indicators import IndicatorEngine
 from app.scanner.pattern_engine import PatternEngine
 from app.scanner.scoring import ScoringEngine
@@ -34,7 +37,7 @@ def build_scan_stages(
     `get_settings().scanner.model_copy(update={"price_min": 2.0})`) to override just
     what you need, in tests or at the call site.
 
-    Defaults to real market data (`YFinanceMarketDataProvider`) and Null float/news
+    Defaults to real market data (`YahooMarketDataProvider`) and Null float/news
     providers -- pass `market_data`/`float_data`/`news` to inject alternatives (e.g. fakes
     in tests, or a real provider once float/news data sources are chosen).
 
@@ -42,16 +45,14 @@ def build_scan_stages(
     or extend it (e.g. with a `TradePlannerStage`) before doing so.
     """
     scanner_settings = settings or get_settings().scanner
-    market_data_provider = market_data or YFinanceMarketDataProvider()
+    market_data_provider = market_data or YahooMarketDataProvider()
     float_data_provider = float_data or NullFloatDataProvider()
     news_provider = news or NullNewsProvider()
 
     return [
         MarketDataStage(market_data_provider),
         UniverseBuilderStage(min_bars=scanner_settings.universe_min_bars),
-        PriceFilter(
-            min_price=scanner_settings.price_min, max_price=scanner_settings.price_max
-        ),
+        PriceFilter(min_price=scanner_settings.price_min, max_price=scanner_settings.price_max),
         GapFilter(min_gap_pct=scanner_settings.gap_min_pct),
         RVOLFilter(
             min_rvol=scanner_settings.rvol_min, lookback_days=scanner_settings.rvol_lookback_days

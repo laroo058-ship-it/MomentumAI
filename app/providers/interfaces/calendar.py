@@ -28,10 +28,3 @@ class CalendarProvider(ABC):
     @abstractmethod
     def get_upcoming_events(self, symbol: str, *, days_ahead: int = 7) -> list[CalendarEvent]:
         """Return upcoming events for `symbol` within the next `days_ahead` days."""
-
-
-class NullCalendarProvider(CalendarProvider):
-    """Placeholder used until a real calendar source is chosen."""
-
-    def get_upcoming_events(self, symbol: str, *, days_ahead: int = 7) -> list[CalendarEvent]:
-        raise NotImplementedError("No calendar provider is configured yet.")

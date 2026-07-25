@@ -1,9 +1,9 @@
 from app.config.settings import ScannerSettings, get_settings
 from app.core.pipeline import Pipeline
 from app.planner.trade_planner import TradePlannerStage
-from app.providers.float_data import FloatDataProvider
-from app.providers.market_data import MarketDataProvider
-from app.providers.news import NewsProvider
+from app.providers.interfaces.float_data import FloatDataProvider
+from app.providers.interfaces.market_data import MarketDataProvider
+from app.providers.interfaces.news import NewsProvider
 from app.scanner.pipeline import build_scan_stages
 
 

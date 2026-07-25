@@ -2,10 +2,18 @@ from datetime import date, datetime
 
 import pytest
 
+from app.confidence.models import ConfidenceGrade, ConfidenceReason, ConfidenceResult
+from app.core.schemas.indicators import IndicatorSnapshot
+from app.core.schemas.market_data import IntradayBar, PriceBar
 from app.core.schemas.news import NewsItem
-from app.providers.float_data import FloatData, FloatDataProvider
-from app.providers.market_data import IntradayBar, MarketDataProvider, PriceBar
-from app.providers.news import NewsProvider
+from app.core.schemas.regime import RegimeType
+from app.core.schemas.scanner import PatternType, ScanResult
+from app.core.schemas.strategy import StrategyMatch
+from app.decision.models import Target
+from app.decision.record import DecisionRecord
+from app.providers.interfaces.float_data import FloatData, FloatDataProvider
+from app.providers.interfaces.market_data import MarketDataProvider
+from app.providers.interfaces.news import NewsProvider
 
 
 class FakeMarketDataProvider(MarketDataProvider):
@@ -79,6 +87,131 @@ def make_news_item(symbol: str, *, title: str = "headline") -> NewsItem:
         url=f"https://example.com/{symbol}",
         source="test",
         published_at=datetime(2026, 7, 23, 9, 0),
+    )
+
+
+def make_scan_result(
+    symbol: str = "AAPL",
+    *,
+    price: float | None = 10.0,
+    gap_pct: float | None = None,
+    rvol: float | None = None,
+    shares_float: int | None = None,
+    market_cap: float | None = None,
+    catalyst: str | None = None,
+    vwap: float | None = None,
+    above_vwap: bool | None = None,
+    ema9: float | None = None,
+    ema20: float | None = None,
+    atr: float | None = None,
+    matched_criteria: list[str] | None = None,
+    patterns: list[PatternType] | None = None,
+    score: float = 0.0,
+    scanned_at: datetime | None = None,
+) -> ScanResult:
+    return ScanResult(
+        symbol=symbol,
+        price=price,
+        gap_pct=gap_pct,
+        rvol=rvol,
+        shares_float=shares_float,
+        market_cap=market_cap,
+        catalyst=catalyst,
+        vwap=vwap,
+        above_vwap=above_vwap,
+        ema9=ema9,
+        ema20=ema20,
+        atr=atr,
+        matched_criteria=matched_criteria or [],
+        patterns=patterns or [],
+        score=score,
+        scanned_at=scanned_at or datetime(2026, 7, 23, 10, 0),
+    )
+
+
+def make_indicator_snapshot(
+    symbol: str = "AAPL",
+    *,
+    ema9: float | None = None,
+    ema20: float | None = None,
+    atr: float | None = None,
+    vwap: float | None = None,
+    rvol: float | None = None,
+    timestamp: datetime | None = None,
+) -> IndicatorSnapshot:
+    return IndicatorSnapshot(
+        symbol=symbol,
+        ema9=ema9,
+        ema20=ema20,
+        atr=atr,
+        vwap=vwap,
+        rvol=rvol,
+        timestamp=timestamp or datetime(2026, 7, 23, 10, 0),
+    )
+
+
+def make_strategy_match(
+    symbol: str = "AAPL",
+    *,
+    strategy_name: str = "MomentumWindowStrategy",
+    matched: bool = True,
+    win_rate: float | None = None,
+    timestamp: datetime | None = None,
+) -> StrategyMatch:
+    return StrategyMatch(
+        symbol=symbol,
+        strategy_name=strategy_name,
+        matched=matched,
+        win_rate=win_rate,
+        timestamp=timestamp or datetime(2026, 7, 23, 10, 0),
+    )
+
+
+def make_confidence_result(
+    symbol: str = "AAPL",
+    *,
+    score: float = 80.0,
+    confidence: float = 80.0,
+    grade: ConfidenceGrade = ConfidenceGrade.B,
+    reasons: list[ConfidenceReason] | None = None,
+    warnings: list[str] | None = None,
+    timestamp: datetime | None = None,
+) -> ConfidenceResult:
+    return ConfidenceResult(
+        symbol=symbol,
+        score=score,
+        confidence=confidence,
+        grade=grade,
+        reasons=reasons or [],
+        warnings=warnings or [],
+        timestamp=timestamp or datetime(2026, 7, 23, 10, 0),
+    )
+
+
+def make_decision_record(
+    symbol: str = "AAPL",
+    *,
+    strategy: str = "MomentumWindowStrategy",
+    confidence: float = 80.0,
+    market_regime: RegimeType = RegimeType.BULL,
+    entry: float | None = 10.0,
+    stop: float | None = 9.7,
+    targets: list[Target] | None = None,
+    reasons: list[str] | None = None,
+    warnings: list[str] | None = None,
+    timestamp: datetime | None = None,
+) -> DecisionRecord:
+    return DecisionRecord(
+        symbol=symbol,
+        strategy=strategy,
+        confidence=confidence,
+        market_regime=market_regime,
+        entry=entry,
+        stop=stop,
+        targets=targets or [],
+        reasons=reasons or [],
+        warnings=warnings or [],
+        timestamp=timestamp or datetime(2026, 7, 23, 10, 0),
     )
 
 

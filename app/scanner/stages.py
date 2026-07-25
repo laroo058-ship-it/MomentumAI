@@ -1,15 +1,10 @@
-from datetime import datetime, time
-
+from app.core.indicator_math import compute_premarket_high, compute_rvol, compute_vwap
 from app.core.logger import logger
 from app.core.pipeline import Stage
-from app.core.schemas.market_data import IntradayBar
 from app.core.schemas.scanner import ScanCandidate
-from app.core.trading_day import EASTERN
-from app.providers.float_data import FloatDataProvider
-from app.providers.market_data import MarketDataProvider
-from app.providers.news import NewsProvider
-
-_SESSION_OPEN = time(9, 30)
+from app.providers.interfaces.float_data import FloatDataProvider
+from app.providers.interfaces.market_data import MarketDataProvider
+from app.providers.interfaces.news import NewsProvider
 
 
 class MarketDataStage(Stage[str, ScanCandidate]):
@@ -49,37 +44,11 @@ class MarketDataStage(Stage[str, ScanCandidate]):
                 ScanCandidate(
                     symbol=symbol,
                     bars=bars,
-                    vwap=self._compute_vwap(intraday_bars),
-                    premarket_high=self._compute_premarket_high(intraday_bars),
+                    vwap=compute_vwap(intraday_bars),
+                    premarket_high=compute_premarket_high(intraday_bars),
                 )
             )
         return results
-
-    def _compute_vwap(self, intraday_bars: list[IntradayBar]) -> float | None:
-        session_bars = [
-            bar for bar in intraday_bars if self._eastern_time(bar.timestamp) >= _SESSION_OPEN
-        ]
-        total_volume = sum(bar.volume for bar in session_bars)
-        if total_volume == 0:
-            return None
-        typical_price_volume = sum(
-            ((bar.high + bar.low + bar.close) / 3) * bar.volume for bar in session_bars
-        )
-        return typical_price_volume / total_volume
-
-    def _compute_premarket_high(self, intraday_bars: list[IntradayBar]) -> float | None:
-        premarket_bars = [
-            bar for bar in intraday_bars if self._eastern_time(bar.timestamp) < _SESSION_OPEN
-        ]
-        if not premarket_bars:
-            return None
-        return max(bar.high for bar in premarket_bars)
-
-    @staticmethod
-    def _eastern_time(timestamp: datetime) -> time:
-        if timestamp.tzinfo is not None:
-            timestamp = timestamp.astimezone(EASTERN)
-        return timestamp.time()
 
 
 class UniverseBuilderStage(Stage[ScanCandidate, ScanCandidate]):
@@ -151,15 +120,8 @@ class RVOLFilter(Stage[ScanCandidate, ScanCandidate]):
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
         results = []
         for candidate in candidates:
-            window = candidate.bars[-(self._lookback_days + 1) :]
-            if len(window) < 2:
-                continue
-            *history, today = window
-            average_volume = sum(bar.volume for bar in history) / len(history)
-            if average_volume == 0:
-                continue
-            rvol = today.volume / average_volume
-            if rvol < self._min_rvol:
+            rvol = compute_rvol(candidate.bars, lookback_days=self._lookback_days)
+            if rvol is None or rvol < self._min_rvol:
                 continue
             results.append(candidate.model_copy(update={"rvol": rvol}))
         return results

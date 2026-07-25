@@ -1,7 +1,7 @@
 from datetime import date
 
 from app.core.schemas.scanner import ScanCandidate
-from app.providers.float_data import FloatData
+from app.providers.interfaces.float_data import FloatData
 from app.scanner.stages import (
     FloatFilter,
     GapFilter,
@@ -42,9 +42,7 @@ def test_market_data_stage_computes_vwap_from_regular_session_bars(fake_market_d
     result = stage.apply(["AAPL"])[0]
 
     # only the two >= 9:30 bars count; premarket bar is excluded from VWAP
-    expected_vwap = (
-        ((10.4 + 9.9 + 10.2) / 3) * 200 + ((10.6 + 10.1 + 10.4) / 3) * 200
-    ) / 400
+    expected_vwap = (((10.4 + 9.9 + 10.2) / 3) * 200 + ((10.6 + 10.1 + 10.4) / 3) * 200) / 400
     assert result.vwap == expected_vwap
 
 
@@ -204,7 +202,7 @@ def test_float_filter_keeps_under_max_float(fake_float_data) -> None:
 
 
 def test_float_filter_passes_through_when_provider_not_implemented() -> None:
-    from app.providers.float_data import NullFloatDataProvider
+    from app.providers.implementations.null_float_data import NullFloatDataProvider
 
     stage = FloatFilter(NullFloatDataProvider(), max_float=10_000_000)
     candidates = [ScanCandidate(symbol="AAPL")]
@@ -276,7 +274,7 @@ def test_news_filter_keeps_symbols_with_headlines_when_required(fake_news) -> No
 
 
 def test_news_filter_passes_through_when_provider_not_implemented() -> None:
-    from app.providers.news import NullNewsProvider
+    from app.providers.implementations.null_news import NullNewsProvider
 
     stage = NewsFilter(NullNewsProvider(), require_headline=True)
     candidates = [ScanCandidate(symbol="AAPL")]

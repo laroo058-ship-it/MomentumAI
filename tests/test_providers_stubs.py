@@ -1,8 +1,8 @@
 import pytest
 
-from app.providers.calendar import NullCalendarProvider
-from app.providers.float_data import NullFloatDataProvider
-from app.providers.news import NullNewsProvider
+from app.providers.implementations.null_calendar import NullCalendarProvider
+from app.providers.implementations.null_float_data import NullFloatDataProvider
+from app.providers.implementations.null_news import NullNewsProvider
 
 
 def test_null_news_provider_raises() -> None:

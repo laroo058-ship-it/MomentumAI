@@ -32,7 +32,7 @@ build-backend = "poetry.core.masonry.api"
 dev = [
     "pytest (>=9.1.1,<10.0.0)",
     "ruff (>=0.15.22,<0.16.0)",
-    "black (>=26.5.1,<27.0.0)"
+    "pre-commit (>=4.0.0,<5.0.0)"
 ]
 
 [tool.ruff]
@@ -44,6 +44,10 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["B011"]
+
+[tool.ruff.format]
+# Ruff's formatter is Black-compatible; used instead of running Black
+# separately so lint + format stay in one tool.
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

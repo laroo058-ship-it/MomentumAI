@@ -32,7 +32,14 @@ class IntradayBar(BaseModel):
 
 
 class StockQuote(BaseModel):
-    """A single point-in-time quote for a symbol -- last price, volume, and when."""
+    """A single point-in-time quote for a symbol -- last price, volume, and when.
+
+    `previous_close` is optional -- `None` unless the source provider supplies it (no
+    live quote source populates it yet, see `app.providers.implementations`). It exists
+    for advance/decline-style comparisons (e.g. the Confidence Engine's market breadth
+    check, `app.confidence.reasons`) that need a per-symbol reference price rather than
+    a snapshot-wide statistic.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -40,6 +47,7 @@ class StockQuote(BaseModel):
     price: float
     volume: int
     timestamp: datetime
+    previous_close: float | None = None
 
 
 class MarketSnapshot(BaseModel):
