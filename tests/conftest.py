@@ -3,6 +3,8 @@ from datetime import date, datetime
 import pytest
 
 from app.confidence.models import ConfidenceGrade, ConfidenceReason, ConfidenceResult
+from app.config.profiles import DEFAULT_PROFILE, ResearchProfile
+from app.config.settings import RiskSettings
 from app.core.schemas.indicators import IndicatorSnapshot
 from app.core.schemas.market_data import IntradayBar, PriceBar
 from app.core.schemas.news import NewsItem
@@ -11,6 +13,7 @@ from app.core.schemas.scanner import PatternType, ScanResult
 from app.core.schemas.strategy import StrategyMatch
 from app.decision.models import Target
 from app.decision.record import DecisionRecord
+from app.patterns.models import PatternMatch
 from app.providers.interfaces.float_data import FloatData, FloatDataProvider
 from app.providers.interfaces.market_data import MarketDataProvider
 from app.providers.interfaces.news import NewsProvider
@@ -211,6 +214,48 @@ def make_decision_record(
         targets=targets or [],
         reasons=reasons or [],
         warnings=warnings or [],
+        timestamp=timestamp or datetime(2026, 7, 23, 10, 0),
+    )
+
+
+def make_pattern_match(
+    symbol: str = "AAPL",
+    *,
+    pattern_name: str = "gap_and_go",
+    confidence: float = 80.0,
+    reasons: list[str] | None = None,
+    warnings: list[str] | None = None,
+    timestamp: datetime | None = None,
+) -> PatternMatch:
+    return PatternMatch(
+        symbol=symbol,
+        pattern_name=pattern_name,
+        confidence=confidence,
+        reasons=reasons or [],
+        warnings=warnings or [],
+        timestamp=timestamp or datetime(2026, 7, 23, 10, 0),
+    )
+
+
+def make_strategy_context(
+    *,
+    decision: DecisionRecord | None = None,
+    pattern_matches: list[PatternMatch] | None = None,
+    confidence: ConfidenceResult | None = None,
+    market_regime: RegimeType = RegimeType.BULL,
+    research_profile: ResearchProfile = DEFAULT_PROFILE,
+    risk_settings: RiskSettings | None = None,
+    timestamp: datetime | None = None,
+):
+    from app.strategy.context import StrategyContext
+
+    return StrategyContext(
+        decision=decision or make_decision_record(market_regime=market_regime),
+        pattern_matches=pattern_matches or [],
+        confidence=confidence or make_confidence_result(),
+        market_regime=market_regime,
+        research_profile=research_profile,
+        risk_settings=risk_settings or RiskSettings(),
         timestamp=timestamp or datetime(2026, 7, 23, 10, 0),
     )
 

@@ -4,6 +4,7 @@
 !.github/
 !.github/**
 !README.md
+!CONTRIBUTING.md
 !pyproject.toml
 !poetry.lock
 !app/

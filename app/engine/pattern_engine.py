@@ -1,8 +1,9 @@
-"""Placeholder for a possible future move of `PatternEngine` into this package.
+"""Placeholder for a possible future move of pattern detection into this package.
 
-The real, working, tested implementation is
-`app.scanner.pattern_engine.PatternEngine`, wired into the live pipeline
-today. `app/patterns/` separately reserves space for splitting it into one
-detector per file; this file would only matter if pattern detection ends up
-consolidated into a single class again instead. Not moved here yet.
+The real, working, tested implementation is `app.patterns.PatternEngine` (a plugin
+registry of `PatternDetector`s) -- `app.scanner.pattern_engine.PatternTaggingStage` is
+a thin adapter over it for the scanner pipeline's `ScanCandidate`/`PatternType`
+contract, not a second implementation (see docs/ROADMAP.md's Pattern Subsystem
+Consolidation section). This file would only matter if pattern detection ends up
+consolidated into a single orchestration-layer class instead. Not moved here.
 """

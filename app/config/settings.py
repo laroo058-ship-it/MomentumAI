@@ -25,6 +25,11 @@ class ScannerSettings(BaseModel):
     constructor defaults too (so they stay directly usable/testable standalone), but
     `build_scan_stages()`/`build_momentum_pipeline()` always resolve from here, not from
     literals in their own signatures.
+
+    Pattern detection thresholds used to live here (`pattern_high_lookback` etc.) but
+    moved to `PatternSettings` when the scanner's pattern tagging was consolidated onto
+    `app.patterns`' detectors -- see `PatternSettings` below and
+    `app.scanner.pattern_engine.PatternTaggingStage`.
     """
 
     # Universe / Price / Gap / RVOL
@@ -68,14 +73,6 @@ class ScannerSettings(BaseModel):
     watchlist_above_ema9_points: float = 35.0
     watchlist_above_ema20_points: float = 35.0
     watchlist_bullish_alignment_points: float = 30.0
-
-    # Pattern Engine
-    pattern_high_lookback: int = 20
-    pattern_range_lookback: int = 10
-    pattern_pole_bars: int = 5
-    pattern_flag_bars: int = 3
-    pattern_min_pole_gain_pct: float = 15.0
-    pattern_max_flag_range_pct: float = 5.0
 
     # Trade Planner
     trade_stop_pct: float = 0.03
@@ -158,6 +155,81 @@ class RiskSettings(BaseModel):
     max_position_value: float | None = None
 
 
+class PatternSettings(BaseModel):
+    """Every threshold every `app.patterns` detector uses, overridable via env vars --
+    the single settings surface for pattern detection, whether a detector is part of
+    the original 8-pattern research library or was consolidated in from the scanner's
+    own pattern tagging (New High, Higher-Highs/Higher-Lows, Range Breakout -- Bull
+    Flag existed in both and only needed one copy of its thresholds).
+
+    Env vars use the `MOMENTUMAI_PATTERNS__` prefix. Defined here, not in
+    `app/patterns/`, so `app.patterns` stays a leaf package (same convention as
+    `RiskSettings` above) -- each detector's constructor keeps its own matching
+    defaults so it stays directly usable/testable standalone, but
+    `build_pattern_registry()` resolves from here. These are deliberately simple v1
+    heuristics (see each detector's docstring) -- not tuned/backtested thresholds.
+    """
+
+    # New High: the latest bar's high is the highest in the lookback window
+    new_high_lookback: int = 20
+
+    # Higher-Highs/Higher-Lows: N consecutive bars of rising highs and rising lows
+    higher_highs_higher_lows_window: int = 3
+
+    # Range Breakout: today's close clears the prior lookback window's high
+    range_breakout_lookback: int = 10
+
+    # Bull Flag: a sharp prior rally (pole) then a tight consolidation (flag)
+    bull_flag_pole_bars: int = 5
+    bull_flag_flag_bars: int = 3
+    bull_flag_min_pole_gain_pct: float = 15.0
+    bull_flag_max_flag_range_pct: float = 5.0
+
+    # Opening Range Breakout: price clears the opening range high by a margin
+    orb_min_breakout_pct: float = 0.0
+
+    # VWAP Bounce: a recent dip to/below VWAP followed by reclaiming it
+    vwap_bounce_max_distance_pct: float = 1.0
+
+    # Gap and Go: a large overnight gap that's still holding above today's open
+    gap_and_go_min_gap_pct: float = 10.0
+
+    # EMA Pullback: an uptrend (EMA9 > EMA20) with price pulled back near EMA9
+    ema_pullback_max_distance_pct: float = 2.0
+
+    # High Tight Flag: an extreme rally (much larger than Bull Flag's) then a
+    # loose consolidation
+    high_tight_flag_pole_bars: int = 20
+    high_tight_flag_flag_bars: int = 10
+    high_tight_flag_min_pole_gain_pct: float = 100.0
+    high_tight_flag_max_flag_range_pct: float = 25.0
+
+    # Flat Top Breakout: repeated highs at (roughly) the same level, then a breakout
+    flat_top_lookback: int = 20
+    flat_top_tolerance_pct: float = 2.0
+    flat_top_min_touches: int = 2
+
+    # ABCD: a swing low (A) -> high (B) -> Fibonacci retracement low (C) -> a
+    # projected D leg roughly the same size as the A-B leg
+    abcd_swing_window: int = 10
+    abcd_min_retracement_pct: float = 38.2
+    abcd_max_retracement_pct: float = 78.6
+    abcd_projection_tolerance_pct: float = 15.0
+
+
+class StrategySettings(BaseModel):
+    """Every threshold the Strategy Evaluation Engine uses, overridable via env vars.
+
+    Env vars use the `MOMENTUMAI_STRATEGY__` prefix. Defined here, not in
+    `app/strategy/`, so the strategy package's placeholder library stays directly
+    testable standalone with its own matching constructor defaults, same convention
+    as `RiskSettings`/`PatternSettings` above -- `build_strategy_registry()` resolves
+    from here.
+    """
+
+    regime_mismatch_penalty: float = 30.0
+
+
 class Settings(BaseSettings):
     """Application configuration, sourced from environment variables and `.env`."""
 
@@ -179,6 +251,8 @@ class Settings(BaseSettings):
     confidence: ConfidenceSettings = Field(default_factory=ConfidenceSettings)
     decision: DecisionSettings = Field(default_factory=DecisionSettings)
     risk: RiskSettings = Field(default_factory=RiskSettings)
+    patterns: PatternSettings = Field(default_factory=PatternSettings)
+    strategy: StrategySettings = Field(default_factory=StrategySettings)
 
 
 @lru_cache

@@ -1,12 +1,17 @@
-name: CI
+name: Tests
+
+# Runs the pytest suite on every pull request and every push to develop/main.
+# Kept separate from lint.yml (see that file) so test failures and lint/format
+# failures show up as distinct, independently re-runnable checks in the PR UI.
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
+    branches: [main, develop]
 
 jobs:
-  lint-and-test:
+  pytest:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,11 +31,5 @@ jobs:
       - name: Install dependencies
         run: poetry install --no-interaction
 
-      - name: Ruff lint
-        run: poetry run ruff check .
-
-      - name: Ruff format check
-        run: poetry run ruff format --check .
-
-      - name: Pytest
+      - name: Run pytest
         run: poetry run pytest

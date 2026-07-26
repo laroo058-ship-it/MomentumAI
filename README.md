@@ -3,7 +3,14 @@
 AI-assisted momentum trading research and paper trading platform.
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the sprint-by-sprint product
-backlog — every coding session starts there.
+backlog — every coding session starts there. See
+[docs/CORE_SPEC.md](docs/CORE_SPEC.md) for the architectural contract
+(package responsibilities, dependency rules, replay/configuration/testing
+philosophy), frozen as of Sprint 5, and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data-flow view (how a
+request actually moves through the system end to end). See
+[CONTRIBUTING.md](CONTRIBUTING.md) for the engineering handbook — setup,
+coding standards, branching, and release process.
 
 ## Sprint 1
 
@@ -67,7 +74,12 @@ app/
                 classes), so interfaces stay stable as providers are added
   scanner/    - scan stages: market data, universe, filters, indicators, patterns, scoring
   planner/    - Trade Planner: turns scored candidates into trade plans
-  strategy/   - Strategy interface: can_trade(session) -> bool, plus an example strategy
+  strategy/   - two concepts, kept in separate files (see Architecture): Sprint 2's
+               Strategy interface (can_trade(session) -> bool, base.py) plus an
+               example strategy, AND Sprint 6's Strategy Evaluation Engine
+               (trading_strategy.py, engine.py, registry.py, context.py, models.py,
+               attribution.py, plus 5 concrete strategies -- see Strategy Evaluation
+               Engine)
   engine/     - orchestration layer; entirely placeholders today (see Confidence Engine)
   watchlist/  - live tracking of scan survivors: quote cache, ranking, scoring, alerts,
                history (favorites.py is the only remaining placeholder)
@@ -79,27 +91,36 @@ app/
                (see Decision Engine)
   risk/       - per-trade Position Sizing Engine: models.py, settings.py,
                position_sizer.py (see Position Sizing Engine)
-  journal/    - Trade Journal: trade.py, statistics.py, journal.py (see Trade Journal)
+  journal/    - Trade Journal: trade.py, statistics.py, journal.py, plus Sprint 6's
+               strategy_entry.py (StrategyJournalEntry) and analytics.py (typed,
+               uncomputed placeholder models -- see Trade Journal)
+  patterns/   - Pattern Engine plugin architecture: base.py, engine.py, registry.py,
+               context.py, models.py, plus 11 detectors -- the single pattern
+               implementation in the codebase (see Pattern Engine)
+  trade_planner/ - TradePlanner: models.py, planner.py (see Trade Planner)
+  research/   - FeatureAttribution + FeatureVector: feature_attribution.py,
+               feature_vector.py (see Feature Attribution & Feature Vectors)
   pipeline.py - composes the full Market Data -> Trade Planner chain
   main.py     - Typer CLI entrypoint
 tests/        - unit tests (pytest)
 data/logs/    - application log files (rotated)
 ```
 
-Other top-level packages (`dashboard/`, `paper/`, `utils/`, `analytics/`,
-`patterns/`) are placeholders reserved for later sprints (`watchlist/`
-graduated out of this list in Sprint 3, `risk/` partially graduated in
-Sprint 4 PR #4 — see below and *Position Sizing Engine*; portfolio-wide
-exposure limits/risk rules, the rest of `app/risk/`'s eventual scope, are
-still unbuilt). `analytics/` and `patterns/` reserve their intended file
-shape —
-`analytics/` for trade/portfolio analytics
-kept separate from paper trading execution (`performance.py`,
-`statistics.py`, `expectancy.py`, `equity_curve.py`, `sharpe.py`,
-`drawdown.py`), and `patterns/` for one independently testable detector
-per chart pattern (`bull_flag.py`, `orb.py`, `vwap_bounce.py`,
-`flat_top.py`, `pullback.py`, `gap_go.py`) instead of one
-`pattern_engine.py`. `app/engine/` is mostly the same kind of reservation
+See [docs/CORE_SPEC.md](docs/CORE_SPEC.md) for the full architectural
+contract -- package responsibilities, dependency rules, and the philosophy
+behind configuration/testing/replay, frozen as of Sprint 5, amended for
+Sprint 6.
+
+Other top-level packages (`dashboard/`, `paper/`, `utils/`, `analytics/`)
+are placeholders reserved for later sprints (`watchlist/` graduated out of
+this list in Sprint 3, `risk/` partially graduated in Sprint 4 PR #4,
+`patterns/` graduated in Sprint 5 -- see below and the relevant sections;
+portfolio-wide exposure limits/risk rules, the rest of `app/risk/`'s
+eventual scope, are still unbuilt). `analytics/` reserves its intended file
+shape for trade/portfolio analytics kept separate from paper trading
+execution (`performance.py`, `statistics.py`, `expectancy.py`,
+`equity_curve.py`, `sharpe.py`, `drawdown.py`). `app/engine/` is mostly the
+same kind of reservation
 — a possible future unified orchestration layer (`scanner_engine.py`,
 `score_engine.py`, `regime_engine.py`, `pattern_engine.py`,
 `risk_engine.py`) instead of engine classes colocated with their domain
@@ -108,7 +129,9 @@ that was replaced by `app/confidence/` (see *Confidence Engine* below), so
 every file in `app/engine/` is a placeholder again today. The real, working
 engines used by the live pipeline remain `app/regime/engine.py`
 (`MarketRegimeEngine`), `app/scanner/scoring.py` (`ScoringEngine`), and
-`app/scanner/pattern_engine.py` (`PatternEngine`).
+`app.patterns.PatternEngine` (chart patterns — `app/scanner/pattern_engine.py`
+now holds `PatternTaggingStage`, a thin adapter delegating to it, not a
+second implementation; see *Pattern Engine* below).
 
 ## Architecture
 
@@ -138,6 +161,9 @@ graph TD
     confidence["app.confidence"]
     decision["app.decision"]
     journal["app.journal"]
+    patterns["app.patterns"]
+    trade_planner["app.trade_planner"]
+    research["app.research"]
     analytics["app.analytics (placeholder)"]
     pipeline["app.pipeline"]
     main["app.main (CLI)"]
@@ -153,6 +179,7 @@ graph TD
     scanner --> core
     scanner --> providers
     scanner --> config
+    scanner --> patterns
 
     indicators --> core
     indicators --> providers
@@ -171,6 +198,26 @@ graph TD
     journal --> decision
     journal --> confidence
     journal --> core
+    journal --> strategy_engine
+
+    patterns --> core
+    patterns --> config
+    trade_planner --> decision
+    trade_planner --> confidence
+    trade_planner --> patterns
+    trade_planner --> config
+    research --> decision
+    research --> confidence
+    research --> patterns
+    research --> core
+
+    strategy_engine["app.strategy (Sprint 6 tier)"]
+    strategy_engine --> decision
+    strategy_engine --> confidence
+    strategy_engine --> patterns
+    strategy_engine --> trade_planner
+    strategy_engine --> research
+    strategy_engine --> config
 
     pipeline --> scanner
     pipeline --> planner
@@ -194,9 +241,11 @@ graph TD
     classDef root fill:#4a5568,color:#fff,stroke:#333;
     classDef leaf fill:#2f855a,color:#fff,stroke:#333;
     classDef placeholder fill:#718096,color:#fff,stroke:#333,stroke-dasharray: 4 2;
+    classDef strategyEngine fill:#6b46c1,color:#fff,stroke:#333;
     class main,pipeline root;
     class config,core leaf;
     class analytics placeholder;
+    class strategy_engine strategyEngine;
 ```
 
 Solid arrows are real `import` edges (source depends on target); dashed
@@ -205,14 +254,41 @@ arrows are the one deliberate wart in the graph, flagged rather than hidden:
 `app.scanner` to reuse `app.scanner.indicators.IndicatorEngine`
 (EMA9/EMA20/ATR) instead of duplicating it. It's a real, if unusual,
 same-level dependency — documented back in Sprint 3 (see *Indicators*
-below) and explicitly called out as something Sprint 6 (Pattern Recognition)
-might resolve by relocating scanner internals into shared packages, not an
-oversight. Every other edge in the graph points strictly downward, and
-there are no cycles (verified by walking the actual `import`/`from ... import`
-statements in every `app/**/*.py` file, not inferred from the docs).
-`app.analytics`/`app.patterns`/`app.dashboard`/`app.paper` are reserved,
-placeholder packages (docstring-only files, no imports either way) —
-they render with no edges because there's no code in them yet.
+below), and (unlike the two-pattern-engine question that used to sit next to
+it) still unresolved as of the Pattern Subsystem Consolidation round — see
+docs/ROADMAP.md's Sprint 6 entry. Every other edge in the graph points
+strictly downward, and there are no cycles (verified by walking the actual
+`import`/`from ... import` statements in every `app/**/*.py` file, not
+inferred from the docs). `scanner --> patterns` is new since Sprint 5 (the
+scanner's pattern tagging now delegates to `app.patterns` instead of
+duplicating its own detection logic — see *Pattern Engine*) and is *not* a
+wart: `app.patterns` stays a leaf (`app.scanner` depends on it, never the
+reverse), consistent with every other leaf-tier package.
+`app.analytics`/`app.dashboard`/`app.paper` are reserved, placeholder
+packages (docstring-only files, no imports either way) — they render with
+no edges because there's no code in them yet. `app.trade_planner` and
+`app.research` (Sprint 5) are real but not yet wired into `app.main`/
+`app.pipeline` — a natural next step, not done here since neither sprint
+was scoped to CLI integration.
+
+**`strategy` and `strategy_engine` are the same package, drawn as two nodes
+deliberately** (Sprint 6 — Strategy Evaluation Engine). `app.strategy` sits
+at two genuinely different tiers: the `strategy` node is Sprint 2's
+`Strategy`/`MomentumWindowStrategy` (`app/strategy/base.py`), a true leaf
+depending only on `app.core` — the same node `app.watchlist`/`app.main`
+have always depended on. `strategy_engine` is Sprint 6's `TradingStrategy`/
+`StrategyEngine`/`StrategyRegistry` (`app/strategy/trading_strategy.py`/
+`.engine`/`.registry`/`.context`/`.models`/`.attribution`, plus five
+concrete strategies) — a much higher tier, depending on `app.confidence`/
+`app.decision`/`app.patterns`/`app.trade_planner`/`app.research`. They're
+split into separate files specifically so this is possible: importing
+`MomentumWindowStrategy` from the package never transitively pulls in the
+Sprint 6 dependency chain, since `app/strategy/__init__.py` only re-exports
+the Sprint 2 names. `app.journal → app.strategy_engine` is the one new edge
+this adds elsewhere in the graph — `TradeJournal.record_strategy_evaluation()`
+needs `StrategyEvaluation` as an input type. See *Strategy Evaluation
+Engine* below and docs/ROADMAP.md's Strategy Evaluation Engine entry for the
+full reasoning.
 
 ## Setup
 
@@ -229,10 +305,15 @@ a `.env` file in the project root. See `app/config/settings.py` for defaults
 Every scanner threshold and scoring weight lives in the nested
 `ScannerSettings` (`settings.scanner`) — universe/price/gap/RVOL/float/market
 cap/news thresholds, all `ScoringEngine` weights and reference values,
-Indicator Engine periods, Pattern Engine thresholds, and Trade Planner risk
-params. None of it is hardcoded in the pipeline code; `build_scan_stages()`
-and `build_momentum_pipeline()` always resolve from `get_settings().scanner`
-unless you pass a `settings=` override. Nested env vars use a double
+Indicator Engine periods, and Trade Planner risk params. Pattern detection
+thresholds are a separate namespace, `PatternSettings` (`settings.patterns`)
+— one settings surface for every `app.patterns` detector, whether it's part
+of the original research library or (like `new_high`/`bull_flag`) also
+surfaced through the scanner's `PatternTaggingStage`. Neither namespace has
+anything hardcoded; `build_scan_stages()` and `build_momentum_pipeline()`
+always resolve from `get_settings().scanner`/`get_settings().patterns`
+unless you pass a `settings=`/`pattern_settings=` override. Nested env vars
+use a double
 underscore: `MOMENTUMAI_SCANNER__PRICE_MIN=2.5`. To override just one or two
 values without touching the environment, copy the settings object:
 
@@ -242,6 +323,39 @@ from app.config.settings import get_settings
 scanner_settings = get_settings().scanner.model_copy(update={"price_min": 2.0})
 ```
 
+## Research Profiles
+
+A **Research Profile** is a named, swappable bundle of `ScannerSettings`
+overrides for re-running the same deterministic pipeline under a different
+research hypothesis — historical validation, replay, parameter tuning,
+experimentation. **Not** a trading-style recommendation: `aggressive`/
+`conservative` describe how loose or strict a hypothesis' screening is, not
+an endorsement of either as a real trading approach.
+
+```python
+from app.config.profiles import apply_profile, build_profile_registry
+from app.config.settings import get_settings
+
+registry = build_profile_registry()          # loads app/config/research_profiles.yaml
+aggressive = registry.get("aggressive")
+scanner_settings = apply_profile(get_settings().scanner, aggressive)
+```
+
+Ships with `default` (no overrides — always exists, even without a YAML
+file), `aggressive`, `conservative`, `small_cap`, `large_cap` (see
+`app/config/research_profiles.yaml`, editable without touching Python).
+`momentumai scan --profile aggressive` applies one before running; any
+individual `--min-price`/`--min-gap-pct`/etc. flag still overrides on top
+of it. `momentumai research-profiles` lists what's available.
+
+Profile resolution happens *before* the scanner pipeline (or `PatternEngine`,
+or any other engine) is constructed — nothing downstream knows a profile
+was involved, which is what keeps every engine deterministic and
+replay-compatible regardless of which profile produced its settings. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for where this fits in the
+full pipeline, and `docs/CORE_SPEC.md`'s Configuration Philosophy section
+for the full design rationale.
+
 ## CLI usage
 
 ```bash
@@ -249,6 +363,8 @@ poetry run momentumai show-config
 poetry run momentumai init-db
 poetry run momentumai classify AAPL --prices 100,101,99,103,105
 poetry run momentumai scan --symbols AAPL,TSLA,LTRY --min-price 1 --max-price 20
+poetry run momentumai scan --symbols AAPL,TSLA --profile aggressive
+poetry run momentumai research-profiles
 poetry run momentumai scan --symbols AAPL,TSLA --with-confidence
 poetry run momentumai scan --symbols AAPL,TSLA --with-decision --journal-path data/journal.jsonl
 poetry run momentumai journal-stats --journal-path data/journal.jsonl
@@ -342,10 +458,12 @@ Market Data -> Universe Builder -> Price Filter -> Gap Filter -> RVOL Filter
 - **Indicator Engine** (`app/scanner/indicators.py`) computes `ema9`,
   `ema20`, and `atr` (Wilder-style true range average, period 14) from
   `candidate.bars`.
-- **Pattern Engine** (`app/scanner/pattern_engine.py`) tags candidates with
-  deterministic chart patterns: `NEW_HIGH`, `HIGHER_HIGHS_HIGHER_LOWS`,
-  `RANGE_BREAKOUT`, and `BULL_FLAG` (a sharp prior rally — the pole — followed
-  by a tight, shallow consolidation — the flag).
+- **Pattern Engine** (`PatternTaggingStage`, `app/scanner/pattern_engine.py`)
+  tags candidates with deterministic chart patterns: `NEW_HIGH`,
+  `HIGHER_HIGHS_HIGHER_LOWS`, `RANGE_BREAKOUT`, and `BULL_FLAG` (a sharp
+  prior rally — the pole — followed by a tight, shallow consolidation — the
+  flag). This Stage is a thin adapter over `app.patterns`' detectors, not a
+  second implementation — see *Pattern Engine* below.
 - **Trade Planner** (`app/planner/trade_planner.py`) turns priced, scored
   candidates into `Trade` plans — entry (latest close), stop (`stop_pct`
   below entry), target (`reward_multiple` × risk above entry), and quantity
@@ -626,6 +744,220 @@ any kind — this only records *decisions made*, not outcomes (there's no
 realized P&L to aggregate until Paper Trading/Backtester, Sprints 8/10,
 exist).
 
+**Sprint 6** added a second, parallel archive to the same `TradeJournal`:
+`record_strategy_evaluation(evaluations, context) -> StrategyJournalEntry`
+journals one ranked `StrategyEngine.evaluate()` round — selected strategy,
+every rejected strategy, the full ranking, reasons/warnings (each prefixed
+`[strategy_name]`), the research profile, and the pattern matches
+considered. `all_strategy_entries()`/`save_strategy_entries(path)`/
+`load_strategy_entries(path)` mirror the `JournalEntry` operations above,
+kept as their own JSON Lines file rather than mixed into `journal.jsonl` —
+see *Strategy Evaluation Engine* below. `app/journal/analytics.py` also adds
+five typed, **uncomputed** placeholder models (`StrategyStatistics`,
+`StrategyPerformance`, `StrategyComparison`, `ProfileComparison`,
+`PatternPerformance`) preparing shapes for a future analytics sprint — no
+`compute_*()` function exists for them yet, the same "shape now, math later"
+convention `JournalStatistics`/`compute_statistics` already established.
+
+## Pattern Engine
+
+Sprint 5 ("Research Engine Foundation") began the quantitative research
+phase with a plugin architecture for chart patterns, in `app/patterns/`.
+A follow-on architecture-refinement round then **consolidated** it with the
+scanner's own, separate pattern tagging — `app.patterns` is now the single
+pattern-detection implementation in the codebase (see docs/ROADMAP.md's
+Pattern Subsystem Consolidation section). `PatternEngine` doesn't know what
+a `Strategy` is and doesn't gate on confidence; it just evaluates whatever
+`PatternDetector`s are registered in a `PatternRegistry` against a
+`PatternContext`:
+
+```python
+from app.patterns import PatternEngine, PatternContext
+
+context = PatternContext(symbol="AAPL", bars=bars, price=11.4, indicators=indicators, timestamp=now)
+matches = PatternEngine().evaluate(context)  # list[PatternMatch]
+```
+
+- **`PatternContext`** (`context.py`) — everything a detector needs: `bars`,
+  `intraday_bars`, `price`, and a pre-computed `indicators`
+  (`IndicatorSnapshot`). Depends only on `app.core` — never `app.scanner` —
+  so patterns stay a leaf package (see *Architecture*); detectors read
+  `context.indicators.vwap`/`.opening_range`/etc. rather than recomputing
+  them.
+- **`PatternMatch`** (`models.py`) — a detector's explainable verdict:
+  `pattern_name`, `confidence` (0-100), `reasons`, `warnings`, `timestamp`.
+  Returned only when a pattern actually fires.
+- **`PatternRegistry`** (`registry.py`) — `register()`/`unregister()`/
+  `get()`/`all()`/`evaluate()`. Patterns are loaded through registration,
+  not hardcoded conditionals — adding a 12th detector means one line in
+  `build_pattern_registry()`, never touching `PatternEngine` itself.
+- **Full pattern library** (11 detectors, each its own file, each a
+  documented v1 heuristic — not tuned/backtested): `NewHighDetector`,
+  `HigherHighsHigherLowsDetector`, `RangeBreakoutDetector`,
+  `BullFlagDetector` (consolidated in from the scanner's original
+  implementation), plus `OpeningRangeBreakoutDetector`, `VwapBounceDetector`,
+  `GapAndGoDetector`, `EmaPullbackDetector`, `HighTightFlagDetector`,
+  `FlatTopBreakoutDetector`, `AbcdDetector` (Sprint 5's original research
+  library). Every threshold comes from `PatternSettings` (`settings.patterns`)
+  — nothing hardcoded.
+
+`app.scanner.pattern_engine.PatternTaggingStage` (renamed from
+`PatternEngine` when this consolidation happened) is a thin adapter for the
+scanner pipeline — it builds a `PatternContext` from `candidate.bars`,
+evaluates the four detectors with a `PatternType` equivalent
+(`new_high`/`higher_highs_higher_lows`/`range_breakout`/`bull_flag`), and
+translates the result back into `ScanCandidate.patterns`. It's a caller of
+`app.patterns`, not a second implementation — `app.patterns` still depends
+only on `app.core`/`app.config`, never on `app.scanner`, even though
+`app.scanner` now depends on it. The other 7 detectors remain research-only
+for now: several need `indicators`/`intraday_bars` this Stage doesn't build,
+and none has a `ScanCandidate.patterns`-typed slot to land in yet.
+
+## Trade Planner
+
+`app/trade_planner/`'s `TradePlanner` synthesizes a `DecisionRecord` with
+pattern/confidence/risk context into one final `TradePlan` — an idea, never
+an order:
+
+```python
+from app.trade_planner import TradePlanner
+
+plan = TradePlanner().plan(decision, pattern_match, confidence, risk_settings)
+print(plan.suggested_entry, plan.suggested_stop, plan.target_1, plan.target_2, plan.expected_r)
+```
+
+It doesn't recompute entry/stop/targets — those come straight from the
+`DecisionRecord` (already gated by `DecisionEngine`). Its own job is
+narrower: express `target_2`'s reward multiple as `expected_r`, and compose
+a human-readable `rationale` from the `DecisionRecord`'s reasons/warnings,
+the `PatternMatch` (if one fired), and whether `RiskSettings` caps are
+configured. A withheld (`NO_TRADE`) `DecisionRecord` yields a `TradePlan`
+with every level `None` and a `rationale` explaining why, same graceful
+degradation as `DecisionEngine` itself.
+
+## Feature Attribution & Feature Vectors
+
+Also part of Sprint 5, in `app/research/` — two structured, explainable
+outputs built entirely from already-computed results, never duplicating a
+threshold or score `ConfidenceEngine`/`DecisionEngine`/`PatternEngine`
+already computed:
+
+- **`FeatureAttribution`** (`feature_attribution.py`) — replaces "Confidence
+  = 92" with eight named, individually explained `FeatureContribution`s
+  (`Gap`, `Relative Volume`, `Float`, `VWAP`, `EMA Alignment`,
+  `Market Regime`, `News`, `Pattern`). Four of them (`Gap`/`Relative
+  Volume`/`Float`/`VWAP`) pull their `contribution` straight from the
+  matching `ConfidenceReason.points`; `Pattern` pulls from
+  `PatternMatch.confidence`. The rest aren't part of today's confidence
+  scoring math (see `docs/CORE_SPEC.md`'s Decision Pipeline section), so
+  they report `contribution=0.0` with a purely informational
+  `explanation` rather than an invented number.
+
+  ```python
+  from app.research import build_feature_attribution
+
+  attribution = build_feature_attribution(scan_result, indicators, confidence, decision, pattern_match=pattern_match)
+  for c in attribution.contributions:
+      print(c.feature.value, c.contribution, "-", c.explanation)
+  ```
+
+- **`FeatureVector`** (`feature_vector.py`) — the market state behind one
+  decision, captured as one typed record (`gap_percent`, `relative_volume`,
+  `shares_float`, `price`, `vwap_distance_pct`, `ema_alignment`,
+  `market_regime`, `pattern`, `confidence`, `score`). **Not training data**
+  — a structured research dataset, for questions like "how often does
+  `ema_alignment=True` coincide with a `PLANNED` decision?" without
+  re-deriving it from raw provider data.
+
+  ```python
+  from app.research import build_feature_vector
+
+  vector = build_feature_vector(scan_result, indicators, decision, confidence, pattern_match=pattern_match)
+  ```
+
+Neither function changes `DecisionEngine`/`TradePlanner`'s responsibilities
+— both are separate, additive functions run *after* the engines they read
+from, not methods on those engines.
+
+**Sprint 6** extended `Feature` with three more members — `Confidence`,
+`Research Profile`, `Trade Planner` — reused (not duplicated into a parallel
+enum) by `app.strategy.attribution.build_strategy_attribution()`; see
+*Strategy Evaluation Engine* below.
+
+## Strategy Evaluation Engine
+
+`app/strategy/`'s Sprint 6 addition answers a different question than
+`DecisionEngine`: not "should we trade this symbol at all," but *"given that
+we might, which of five known trade-setup archetypes best fits what's
+actually happening here?"* It's kept in the same package as Sprint 2's
+`Strategy`/`MomentumWindowStrategy` but in entirely separate files — see
+*Architecture* above for why that split matters, not just where the code
+lives.
+
+```python
+from app.strategy.context import StrategyContext
+from app.strategy.engine import StrategyEngine
+
+context = StrategyContext(
+    decision=decision, pattern_matches=pattern_matches, confidence=confidence,
+    market_regime=decision.market_regime, research_profile=profile, timestamp=now,
+)
+ranked = StrategyEngine().evaluate(context)  # list[StrategyEvaluation], best first
+print(ranked[0].strategy_name, ranked[0].suitability, ranked[0].trade_plan)
+```
+
+- **`StrategyContext`** (`context.py`) — bundles everything a strategy needs:
+  the `DecisionRecord`, the `list[PatternMatch]` a `PatternEngine` already
+  produced, the `ConfidenceResult`, the `RegimeType`, and the
+  `ResearchProfile` that screened the candidate in (informational only —
+  see below). Also carries a defaulted `RiskSettings`, since every
+  strategy's `trade_plan()` calls the existing `TradePlanner`, which
+  requires one.
+- **`TradingStrategy`** (`trading_strategy.py`) — the plugin interface:
+  `name()`, `required_patterns()`, `required_market_regime()`,
+  `required_profile()`, `supports(patterns)`, `evaluate(context)`,
+  `trade_plan(context)`. `SinglePatternStrategy`, in the same file, is a
+  shared base for the common case (one strategy, one pattern) — all five
+  shipped strategies subclass it, setting three class attributes rather
+  than reimplementing the same logic five times.
+- **The initial library** (each its own file): `GapAndGoStrategy`,
+  `BullFlagStrategy`, `VwapBounceStrategy`, `OrbStrategy`,
+  `EmaPullbackStrategy` — each tied to exactly one `PatternMatch.pattern_name`,
+  never re-implementing detection. Every one currently reports
+  `required_market_regime() == RegimeType.BULL`, a documented placeholder
+  (see docs/ROADMAP.md's Strategy Evaluation Engine Engineering Review), not
+  a tuned/backtested rule.
+- **`StrategyRegistry`** (`registry.py`) — `register()`/`unregister()`/
+  `get()`/`list()`/`evaluate()`, mirroring `PatternRegistry`'s exact
+  convention (`list()` instead of `all()` is the one deliberate naming
+  difference). `evaluate(context)` runs `supports()` as a filter first — a
+  strategy whose pattern never fired is excluded entirely, not scored zero
+  — then evaluates only the ones that matched.
+- **`StrategyEngine`** (`engine.py`) — sorts `StrategyRegistry.evaluate()`'s
+  unranked output by `suitability` → `confidence` → risk-adjusted quality
+  (`trade_plan.expected_r`, `-1` if no trade plan) → `strategy_name`,
+  descending except the last. Every key is a plain field on
+  `StrategyEvaluation` — "why did X outrank Y" is answerable by reading
+  three numbers, never a hidden composite score.
+- **`StrategyEvaluation`** (`models.py`) — the explainable output:
+  `strategy_name`, `confidence` (passed through from `ConfidenceResult`,
+  never recomputed), `suitability`, `reasons`, `warnings`, `trade_plan`
+  (`TradePlan | None`), `timestamp`.
+- **`build_strategy_attribution()`** (`attribution.py`) — extends `app.research`'s
+  `FeatureAttribution` (see above) rather than a parallel structure,
+  covering Pattern/Confidence/Research Profile/Market Regime/Trade Planner
+  contributions for one `StrategyEvaluation`.
+
+**`required_profile()` is informational only, never a gate.** A strategy can
+report which `ResearchProfile.name` it was designed around, but neither
+`StrategyRegistry` nor `StrategyEngine` filter or rank on it — gating
+suitability on a profile would turn Research Profiles into a trading-style
+endorsement, contradicting their whole "configuration only" premise (see
+*Research Profiles* above). No CLI wiring yet — `StrategyEngine` isn't
+called from `momentumai scan --with-decision` — the same "built, tested,
+not yet CLI-integrated" status Sprint 5's `app.trade_planner`/`app.research`
+had before *Research Profiles* wired `--profile` in.
+
 ## Watchlist Engine
 
 The scanner finds candidates; the watchlist (`app/watchlist/`) tracks them
@@ -754,5 +1086,21 @@ poetry run pre-commit run --all-files   # run against the whole repo on demand
 
 ## CI
 
-`.github/workflows/ci.yml` runs Ruff (lint + format check) and Pytest on
-every push and pull request against `main`.
+Two modular GitHub Actions workflows (`.github/workflows/`) run on every
+pull request and every push to `develop`/`main`:
+
+- **`tests.yml`** — `poetry run pytest`.
+- **`lint.yml`** — `poetry run ruff check .` and `poetry run ruff format --check .`.
+
+Kept as two separate workflows rather than one combined job so a lint
+failure and a test failure show up as distinct, independently re-runnable
+checks in the PR UI instead of one opaque "CI failed."
+
+## Contributing
+
+MomentumAI follows a `main` (stable/released) + `develop` (integration) +
+`feature/*`/`hotfix/*`/`release/*` branch model, with CI-gated PRs and a
+tagged release process. The full engineering handbook — dev environment
+setup, coding standards, testing requirements, branch naming, commit
+message style, the PR checklist, and the release process in detail — lives
+in [CONTRIBUTING.md](CONTRIBUTING.md).

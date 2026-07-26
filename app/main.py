@@ -4,6 +4,7 @@ from pathlib import Path
 import typer
 
 from app.confidence import ConfidenceEngine
+from app.config.profiles import apply_profile, build_profile_registry
 from app.config.settings import get_settings
 from app.core.logger import logger
 from app.core.pipeline import Pipeline
@@ -108,6 +109,19 @@ def size_position(
 
 
 @app.command()
+def research_profiles() -> None:
+    """List available Research Profiles (see app/config/research_profiles.yaml).
+
+    These are research hypotheses for `scan --profile <name>` -- historical
+    validation, replay, parameter tuning, experimentation -- not trading-style
+    recommendations.
+    """
+    registry = build_profile_registry()
+    for research_profile in registry.all():
+        typer.echo(f"{research_profile.name}: {research_profile.description}")
+
+
+@app.command()
 def scan(
     symbols: str = typer.Option(..., "--symbols", help="Comma-separated ticker symbols."),
     min_price: float | None = typer.Option(None, help="Override configured minimum price."),
@@ -116,6 +130,12 @@ def scan(
         None, help="Override configured minimum overnight gap percent."
     ),
     min_rvol: float | None = typer.Option(None, help="Override configured minimum RVOL."),
+    profile: str = typer.Option(
+        "default",
+        "--profile",
+        help="Research Profile to apply (see app/config/research_profiles.yaml); "
+        "individual --min-price/etc. options still override on top of it.",
+    ),
     with_confidence: bool = typer.Option(
         False, "--with-confidence", help="Also print a Trade Confidence breakdown per survivor."
     ),
@@ -132,17 +152,28 @@ def scan(
 ) -> None:
     """Run the momentum scanner over a symbol list and print a report card per survivor.
 
-    Thresholds default to the configured `ScannerSettings` (see `show-config`); any of
-    the options below overrides just that one value for this run.
+    Thresholds default to the configured `ScannerSettings` (see `show-config`),
+    optionally re-based on a named `--profile` (a Research Profile -- a research
+    hypothesis, not a trading-style recommendation; see
+    `app/config/research_profiles.yaml`); any of the options below overrides just
+    that one value on top of either.
     """
     tickers = [symbol.strip().upper() for symbol in symbols.split(",")]
+
+    profile_registry = build_profile_registry()
+    research_profile = profile_registry.get(profile)
+    if research_profile is None:
+        available = ", ".join(p.name for p in profile_registry.all())
+        typer.echo(f"Unknown profile '{profile}'. Available: {available}")
+        raise typer.Exit(code=1)
+
     overrides = {
         "price_min": min_price,
         "price_max": max_price,
         "gap_min_pct": min_gap_pct,
         "rvol_min": min_rvol,
     }
-    scanner_settings = get_settings().scanner.model_copy(
+    scanner_settings = apply_profile(get_settings().scanner, research_profile).model_copy(
         update={key: value for key, value in overrides.items() if value is not None}
     )
     stages = build_scan_stages(settings=scanner_settings)

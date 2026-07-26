@@ -1,5 +1,5 @@
 from app.scanner.indicators import IndicatorEngine
-from app.scanner.pattern_engine import PatternEngine
+from app.scanner.pattern_engine import PatternTaggingStage
 from app.scanner.pipeline import build_scan_stages
 from app.scanner.scoring import ScoringEngine, to_scan_results
 from app.scanner.stages import (
@@ -18,7 +18,7 @@ __all__ = [
     "ScoringEngine",
     "to_scan_results",
     "IndicatorEngine",
-    "PatternEngine",
+    "PatternTaggingStage",
     "MarketDataStage",
     "UniverseBuilderStage",
     "PriceFilter",

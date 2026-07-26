@@ -1,14 +1,34 @@
+from datetime import UTC, datetime
+
 from app.core.pipeline import Stage
-from app.core.schemas.market_data import PriceBar
 from app.core.schemas.scanner import PatternType, ScanCandidate
+from app.patterns import PatternContext, PatternEngine
+from app.patterns.base import PatternDetector
+from app.patterns.bull_flag import BullFlagDetector
+from app.patterns.higher_highs_higher_lows import HigherHighsHigherLowsDetector
+from app.patterns.new_high import NewHighDetector
+from app.patterns.range_breakout import RangeBreakoutDetector
+from app.patterns.registry import PatternRegistry
 
 
-class PatternEngine(Stage[ScanCandidate, ScanCandidate]):
-    """Tags candidates with simple, deterministic chart-pattern heuristics.
+class PatternTaggingStage(Stage[ScanCandidate, ScanCandidate]):
+    """Tags candidates with chart patterns for the scanner pipeline, by delegating to
+    `app.patterns`' detectors -- this Stage is an adapter between the pipeline's
+    `ScanCandidate`/`PatternType` contract and the pattern subsystem's own
+    `PatternContext`/`PatternMatch` types, not a second independent implementation of
+    any pattern's detection logic. (It used to be one, named `PatternEngine`; see
+    docs/ROADMAP.md's Pattern Subsystem Consolidation section.)
 
-    This is a v1 heuristic engine, not a tuned/backtested model -- in the same spirit as
-    `MarketRegimeEngine`. Reads `candidate.bars` (already fetched by `MarketDataStage`);
-    doesn't call any provider itself.
+    Only the four detectors with a `PatternType` equivalent run here -- `new_high`,
+    `higher_highs_higher_lows`, `range_breakout`, `bull_flag`. The rest of
+    `app.patterns`' library (ORB, VWAP Bounce, Gap and Go, EMA Pullback, High Tight
+    Flag, Flat Top Breakout, ABCD) need `indicators`/`intraday_bars` this Stage doesn't
+    build, and don't have a `ScanCandidate.patterns`-typed slot to land in yet --
+    research-only for now, deliberately, not migrated here.
+
+    A transparent v1 heuristic, not a tuned/backtested model, same as ever. Reads
+    `candidate.bars` (already fetched by `MarketDataStage`); doesn't call any provider
+    itself.
     """
 
     name = "pattern_engine"
@@ -18,73 +38,43 @@ class PatternEngine(Stage[ScanCandidate, ScanCandidate]):
         *,
         high_lookback: int = 20,
         range_lookback: int = 10,
+        higher_highs_higher_lows_window: int = 3,
         pole_bars: int = 5,
         flag_bars: int = 3,
         min_pole_gain_pct: float = 15.0,
         max_flag_range_pct: float = 5.0,
     ) -> None:
-        self._high_lookback = high_lookback
-        self._range_lookback = range_lookback
-        self._pole_bars = pole_bars
-        self._flag_bars = flag_bars
-        self._min_pole_gain_pct = min_pole_gain_pct
-        self._max_flag_range_pct = max_flag_range_pct
+        registry = PatternRegistry()
+        detectors: tuple[PatternDetector, ...] = (
+            NewHighDetector(lookback=high_lookback),
+            HigherHighsHigherLowsDetector(window=higher_highs_higher_lows_window),
+            RangeBreakoutDetector(lookback=range_lookback),
+            BullFlagDetector(
+                pole_bars=pole_bars,
+                flag_bars=flag_bars,
+                min_pole_gain_pct=min_pole_gain_pct,
+                max_flag_range_pct=max_flag_range_pct,
+            ),
+        )
+        for detector in detectors:
+            registry.register(detector)
+        self._engine = PatternEngine(registry)
 
     def apply(self, candidates: list[ScanCandidate]) -> list[ScanCandidate]:
         """Tag each candidate with whatever chart patterns `candidate.bars` matches."""
         return [
-            candidate.model_copy(update={"patterns": self._detect(candidate.bars)})
+            candidate.model_copy(update={"patterns": self._detect(candidate)})
             for candidate in candidates
         ]
 
-    def _detect(self, bars: list[PriceBar]) -> list[PatternType]:
-        patterns: list[PatternType] = []
-        if len(bars) < 2:
-            return patterns
-
-        if self._is_new_high(bars):
-            patterns.append(PatternType.NEW_HIGH)
-        if self._is_higher_highs_higher_lows(bars):
-            patterns.append(PatternType.HIGHER_HIGHS_HIGHER_LOWS)
-        if self._is_range_breakout(bars):
-            patterns.append(PatternType.RANGE_BREAKOUT)
-        if self._is_bull_flag(bars):
-            patterns.append(PatternType.BULL_FLAG)
-        return patterns
-
-    def _is_new_high(self, bars: list[PriceBar]) -> bool:
-        window = bars[-self._high_lookback :]
-        return window[-1].high >= max(bar.high for bar in window)
-
-    def _is_higher_highs_higher_lows(self, bars: list[PriceBar]) -> bool:
-        window = bars[-3:]
-        if len(window) < 3:
-            return False
-        highs_rising = window[0].high < window[1].high < window[2].high
-        lows_rising = window[0].low < window[1].low < window[2].low
-        return highs_rising and lows_rising
-
-    def _is_range_breakout(self, bars: list[PriceBar]) -> bool:
-        window = bars[-(self._range_lookback + 1) :]
-        if len(window) < 2:
-            return False
-        *history, today = window
-        range_high = max(bar.high for bar in history)
-        return today.close > range_high
-
-    def _is_bull_flag(self, bars: list[PriceBar]) -> bool:
-        needed = self._pole_bars + self._flag_bars
-        if len(bars) < needed:
-            return False
-
-        window = bars[-needed:]
-        pole, flag = window[: self._pole_bars], window[self._pole_bars :]
-
-        pole_gain_pct = (pole[-1].close - pole[0].close) / pole[0].close * 100
-        if pole_gain_pct < self._min_pole_gain_pct:
-            return False
-
-        flag_high = max(bar.high for bar in flag)
-        flag_low = min(bar.low for bar in flag)
-        flag_range_pct = (flag_high - flag_low) / flag[0].close * 100
-        return flag_range_pct <= self._max_flag_range_pct
+    def _detect(self, candidate: ScanCandidate) -> list[PatternType]:
+        # `timestamp` is required by `PatternContext` but discarded immediately below
+        # (only `pattern_name` is read) -- it never affects this Stage's output, so
+        # reading the wall clock here doesn't compromise determinism/replay-compatibility.
+        context = PatternContext(
+            symbol=candidate.symbol,
+            bars=candidate.bars,
+            price=candidate.price,
+            timestamp=datetime.now(UTC),
+        )
+        return [PatternType(match.pattern_name) for match in self._engine.evaluate(context)]

@@ -3,10 +3,16 @@ from datetime import datetime
 from app.core.schemas.regime import RegimeType
 from app.journal.journal import TradeJournal
 from app.journal.trade import JournalStatus
+from app.strategy.bull_flag import BullFlagStrategy
+from app.strategy.engine import StrategyEngine
+from app.strategy.gap_and_go import GapAndGoStrategy
+from app.strategy.registry import StrategyRegistry
 from tests.conftest import (
     make_confidence_result,
     make_decision_record,
     make_indicator_snapshot,
+    make_pattern_match,
+    make_strategy_context,
 )
 
 NOW = datetime(2026, 7, 23, 10, 0)
@@ -197,3 +203,87 @@ def test_constructor_seeds_entries() -> None:
     seeded = TradeJournal(entries=[entry])
 
     assert seeded.all_entries() == [entry]
+
+
+def _engine_with_gap_and_bull_flag() -> StrategyEngine:
+    registry = StrategyRegistry()
+    registry.register(GapAndGoStrategy())
+    registry.register(BullFlagStrategy())
+    return StrategyEngine(registry)
+
+
+def test_record_strategy_evaluation_captures_selected_and_rejected() -> None:
+    journal = TradeJournal()
+    context = make_strategy_context(
+        pattern_matches=[
+            make_pattern_match(pattern_name="bull_flag", confidence=95.0),
+            make_pattern_match(pattern_name="gap_and_go", confidence=60.0),
+        ],
+        timestamp=NOW,
+    )
+    ranked = _engine_with_gap_and_bull_flag().evaluate(context)
+
+    entry = journal.record_strategy_evaluation(ranked, context)
+
+    assert entry.selected_strategy == "bull_flag"
+    assert entry.rejected_strategies == ["gap_and_go"]
+    assert entry.ranking == ["bull_flag", "gap_and_go"]
+    assert entry.ticker == context.decision.symbol
+    assert entry.research_profile == context.research_profile.name
+    assert entry.timestamp == NOW
+    assert journal.all_strategy_entries() == [entry]
+
+
+def test_record_strategy_evaluation_with_no_matches_selects_none() -> None:
+    journal = TradeJournal()
+    context = make_strategy_context(pattern_matches=[])
+    ranked = _engine_with_gap_and_bull_flag().evaluate(context)
+
+    entry = journal.record_strategy_evaluation(ranked, context)
+
+    assert entry.selected_strategy is None
+    assert entry.rejected_strategies == []
+    assert entry.ranking == []
+
+
+def test_record_strategy_evaluation_prefixes_reasons_and_warnings_by_strategy() -> None:
+    journal = TradeJournal()
+    context = make_strategy_context(
+        pattern_matches=[make_pattern_match(pattern_name="bull_flag", confidence=95.0)]
+    )
+    ranked = _engine_with_gap_and_bull_flag().evaluate(context)
+
+    entry = journal.record_strategy_evaluation(ranked, context)
+
+    assert all(reason.startswith("[bull_flag]") for reason in entry.reasons)
+
+
+def test_save_and_load_strategy_entries_roundtrip(tmp_path) -> None:
+    journal = TradeJournal()
+    context = make_strategy_context(
+        pattern_matches=[make_pattern_match(pattern_name="gap_and_go", confidence=80.0)]
+    )
+    ranked = _engine_with_gap_and_bull_flag().evaluate(context)
+    journal.record_strategy_evaluation(ranked, context)
+    path = tmp_path / "strategy_journal.jsonl"
+
+    journal.save_strategy_entries(path)
+    assert path.exists()
+
+    reloaded = TradeJournal()
+    reloaded.load_strategy_entries(path)
+
+    assert [e.selected_strategy for e in reloaded.all_strategy_entries()] == ["gap_and_go"]
+
+
+def test_constructor_seeds_strategy_entries() -> None:
+    journal = TradeJournal()
+    context = make_strategy_context(
+        pattern_matches=[make_pattern_match(pattern_name="gap_and_go", confidence=80.0)]
+    )
+    ranked = _engine_with_gap_and_bull_flag().evaluate(context)
+    entry = journal.record_strategy_evaluation(ranked, context)
+
+    seeded = TradeJournal(strategy_entries=[entry])
+
+    assert seeded.all_strategy_entries() == [entry]

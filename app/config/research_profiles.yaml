@@ -1,0 +1,59 @@
+# Research Profiles -- named scanner-universe hypotheses for historical validation,
+# replay, parameter tuning, and experimentation. NOT trading-style recommendations --
+# see app/config/profiles.py's module docstring.
+#
+# Field names match ScannerSettings exactly (price_min, price_max, gap_min_pct,
+# rvol_min, float_max); a field left out of a profile falls through to whatever
+# ScannerSettings already has configured. The built-in "default" profile (no
+# overrides at all) always exists even without this file -- see
+# build_profile_registry() in app/config/profiles.py.
+#
+# Profile names are entirely free-form -- there's nothing privileged about a
+# "trading style" name (aggressive/conservative/small_cap/large_cap) over a plain
+# named experiment that isolates one or two variables (gap20_rvol5, float10m). Both
+# are the exact same ResearchProfile mechanism; pick whichever naming fits the
+# research question you're asking. The two groups below demonstrate both styles.
+
+profiles:
+  # Compound hypotheses -- several fields bundled into one named "persona."
+  aggressive:
+    description: Loose screening -- a wide net for a "big, fast, small-float mover" hypothesis.
+    gap_min_pct: 20.0
+    rvol_min: 5.0
+    float_max: 30000000 # 30M
+
+  conservative:
+    description: Tight screening -- only the most extreme gap/volume/float combinations.
+    gap_min_pct: 35.0
+    rvol_min: 10.0
+    float_max: 10000000 # 10M
+
+  small_cap:
+    description: Restricts to lower-priced, smaller-float names, independent of gap/RVOL.
+    price_max: 20.0
+    float_max: 15000000 # 15M
+
+  large_cap:
+    description: Restricts to higher-priced names, independent of gap/RVOL/float.
+    price_min: 20.0
+
+  # Named experiments -- one or two variables isolated, for a controlled comparison
+  # (e.g. sweeping gap/RVOL pairs, or comparing float caps head to head) rather than
+  # a bundled persona.
+  gap20_rvol5:
+    description: Isolates gap_min_pct=20/rvol_min=5, holding float/price at defaults.
+    gap_min_pct: 20.0
+    rvol_min: 5.0
+
+  gap30_rvol8:
+    description: Isolates gap_min_pct=30/rvol_min=8, holding float/price at defaults.
+    gap_min_pct: 30.0
+    rvol_min: 8.0
+
+  float10m:
+    description: Isolates float_max=10M, holding gap/RVOL/price at defaults.
+    float_max: 10000000 # 10M
+
+  float20m:
+    description: Isolates float_max=20M, holding gap/RVOL/price at defaults.
+    float_max: 20000000 # 20M

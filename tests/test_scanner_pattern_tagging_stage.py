@@ -1,5 +1,5 @@
 from app.core.schemas.scanner import PatternType, ScanCandidate
-from app.scanner.pattern_engine import PatternEngine
+from app.scanner.pattern_engine import PatternTaggingStage
 from tests.conftest import make_bar
 
 
@@ -8,9 +8,9 @@ def test_detects_new_high() -> None:
         make_bar("2026-07-21", open=9.5, high=10.5, low=9.4, close=10.2, volume=1000)
     ]
     candidate = ScanCandidate(symbol="AAPL", bars=bars)
-    engine = PatternEngine(high_lookback=2)
+    stage = PatternTaggingStage(high_lookback=2)
 
-    result = engine.apply([candidate])[0]
+    result = stage.apply([candidate])[0]
 
     assert PatternType.NEW_HIGH in result.patterns
 
@@ -22,9 +22,9 @@ def test_detects_higher_highs_higher_lows() -> None:
         make_bar("2026-07-22", open=10.9, high=12, low=10, close=11.8, volume=1000),
     ]
     candidate = ScanCandidate(symbol="AAPL", bars=bars)
-    engine = PatternEngine()
+    stage = PatternTaggingStage()
 
-    result = engine.apply([candidate])[0]
+    result = stage.apply([candidate])[0]
 
     assert PatternType.HIGHER_HIGHS_HIGHER_LOWS in result.patterns
 
@@ -36,9 +36,9 @@ def test_detects_range_breakout() -> None:
     ]
     breakout = make_bar("2026-07-06", open=10.2, high=11.5, low=10.1, close=11.3, volume=2000)
     candidate = ScanCandidate(symbol="AAPL", bars=[*history, breakout])
-    engine = PatternEngine(range_lookback=5)
+    stage = PatternTaggingStage(range_lookback=5)
 
-    result = engine.apply([candidate])[0]
+    result = stage.apply([candidate])[0]
 
     assert PatternType.RANGE_BREAKOUT in result.patterns
 
@@ -50,9 +50,9 @@ def test_no_patterns_for_flat_series() -> None:
         make_bar("2026-07-22", open=10.0, high=10.1, low=9.9, close=10.0, volume=1000),
     ]
     candidate = ScanCandidate(symbol="AAPL", bars=bars)
-    engine = PatternEngine(high_lookback=3, range_lookback=2)
+    stage = PatternTaggingStage(high_lookback=3, range_lookback=2)
 
-    result = engine.apply([candidate])[0]
+    result = stage.apply([candidate])[0]
 
     assert result.patterns == [PatternType.NEW_HIGH]
 
@@ -71,9 +71,9 @@ def test_detects_bull_flag() -> None:
         make_bar("2026-07-08", open=13.0, high=13.2, low=12.9, close=13.0, volume=600),
     ]
     candidate = ScanCandidate(symbol="AAPL", bars=[*pole, *flag])
-    engine = PatternEngine()
+    stage = PatternTaggingStage()
 
-    result = engine.apply([candidate])[0]
+    result = stage.apply([candidate])[0]
 
     assert PatternType.BULL_FLAG in result.patterns
 
@@ -92,9 +92,9 @@ def test_no_bull_flag_when_pole_gain_too_small() -> None:
         make_bar("2026-07-08", open=10.4, high=10.5, low=10.3, close=10.4, volume=600),
     ]
     candidate = ScanCandidate(symbol="AAPL", bars=[*pole, *flag])
-    engine = PatternEngine()
+    stage = PatternTaggingStage()
 
-    result = engine.apply([candidate])[0]
+    result = stage.apply([candidate])[0]
 
     assert PatternType.BULL_FLAG not in result.patterns
 
@@ -113,9 +113,9 @@ def test_no_bull_flag_when_flag_range_too_wide() -> None:
         make_bar("2026-07-08", open=12.5, high=13.5, low=11.0, close=12.0, volume=600),
     ]
     candidate = ScanCandidate(symbol="AAPL", bars=[*pole, *flag])
-    engine = PatternEngine()
+    stage = PatternTaggingStage()
 
-    result = engine.apply([candidate])[0]
+    result = stage.apply([candidate])[0]
 
     assert PatternType.BULL_FLAG not in result.patterns
 
@@ -125,8 +125,8 @@ def test_handles_insufficient_history() -> None:
         symbol="AAPL",
         bars=[make_bar("2026-07-22", open=10, high=10, low=10, close=10, volume=1000)],
     )
-    engine = PatternEngine()
+    stage = PatternTaggingStage()
 
-    result = engine.apply([candidate])[0]
+    result = stage.apply([candidate])[0]
 
     assert result.patterns == []

@@ -37,6 +37,34 @@ def test_size_position_command_matches_the_spec_worked_example() -> None:
     assert "Total risk:      249.90" in result.stdout
 
 
+def test_scan_with_aggressive_profile_filters_out_a_default_survivor(monkeypatch) -> None:
+    import app.providers.implementations.yahoo as market_data_module
+
+    monkeypatch.setattr(market_data_module.yf, "Ticker", _FakeYFinanceTicker)
+
+    default_result = runner.invoke(app, ["scan", "--symbols", "AAPL"])
+    aggressive_result = runner.invoke(app, ["scan", "--symbols", "AAPL", "--profile", "aggressive"])
+
+    assert "AAPL" in default_result.stdout  # ~8% gap clears the default 2% threshold
+    assert "No candidates survived" in aggressive_result.stdout  # but not aggressive's 20%
+
+
+def test_research_profiles_command_lists_the_shipped_profiles() -> None:
+    result = runner.invoke(app, ["research-profiles"])
+    assert result.exit_code == 0
+    assert "default:" in result.stdout
+    assert "aggressive:" in result.stdout
+    assert "conservative:" in result.stdout
+    assert "small_cap:" in result.stdout
+    assert "large_cap:" in result.stdout
+
+
+def test_scan_with_unknown_profile_exits_with_an_error() -> None:
+    result = runner.invoke(app, ["scan", "--symbols", "AAPL", "--profile", "nonexistent"])
+    assert result.exit_code == 1
+    assert "Unknown profile 'nonexistent'" in result.stdout
+
+
 def test_init_db_command(tmp_path, monkeypatch) -> None:
     from app.config.settings import get_settings
 
