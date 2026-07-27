@@ -1,0 +1,12 @@
+# Code owners for MomentumAI.
+#
+# Each line is a file pattern followed by one or more owners; the last
+# matching pattern in the file wins. GitHub requests a review from the
+# matched owner(s) automatically on pull requests that touch those paths.
+# See https://docs.github.com/articles/about-code-owners
+#
+# Solo-maintainer default: everything routes to the repo owner. Add
+# path-specific rows below as more contributors take ownership of a
+# package (e.g. `/app/risk/ @some-teammate`).
+
+*   @laroo058-ship-it
